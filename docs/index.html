@@ -7,7 +7,18 @@
 <title>رصدگر قدرت خرید</title>
 </head>
 <body>
-<header class="top"><div><span class="eyebrow">داشبورد اقتصادی و مالی</span><h1>رصدگر قدرت خرید</h1><p>پایش تورم، دارایی، بدهی و ارزش واقعی پول</p></div><div class="top-actions"><span id="today"></span><button id="installBtn" class="ghost" hidden>نصب برنامه</button></div></header>
+<section id="lockScreen" class="lock-screen">
+ <div class="lock-card">
+  <div class="lock-symbol">🔒</div><h1>رصدگر قدرت خرید</h1>
+  <p>اطلاعات مالی این برنامه فقط روی همین دستگاه و به‌صورت رمزنگاری‌شده نگهداری می‌شود.</p>
+  <label for="vaultPassword">رمز عبور شخصی (حداقل ۸ نویسه)</label>
+  <input id="vaultPassword" type="password" minlength="8" autocomplete="current-password" placeholder="رمز را وارد یا در اولین اجرا ایجاد کنید">
+  <button id="unlockBtn" class="primary">ورود / ایجاد خزانه امن</button>
+  <small id="lockMessage">در اولین اجرا، رمز دلخواه خود را تعیین کنید. این رمز قابل بازیابی نیست.</small>
+ </div>
+</section>
+<div id="appShell" hidden>
+<header class="top"><div><span class="eyebrow">داشبورد اقتصادی و مالی</span><h1>رصدگر قدرت خرید</h1><p>پایش تورم، دارایی، بدهی و ارزش واقعی پول</p></div><div class="top-actions"><span id="today"></span><button id="installBtn" class="ghost" hidden>نصب برنامه</button><button id="lockBtn" class="ghost" type="button" onclick="document.dispatchEvent(new Event('manual-lock'))">قفل برنامه</button></div></header>
 <nav class="tabs" aria-label="بخش‌ها"><button class="tab active" data-tab="dashboard">داشبورد</button><button class="tab" data-tab="personal">اطلاعات مالی</button><button class="tab" data-tab="markets">نرخ‌ها و تورم</button><button class="tab" data-tab="guide">راهنما</button></nav>
 <main>
 <section id="dashboard" class="page active">
@@ -42,6 +53,7 @@
 <article class="panel"><h2>تفکیک ۱۲ گروه شاخص قیمت مصرف‌کننده</h2><p class="note">برای محاسبه تورم شخصی، نرخ گروه‌ها و سهم هر گروه از هزینه خانوار باید با داده رسمی و وزن‌های معتبر ثبت شوند. فعلاً از نمایش اعداد ساختگی خودداری می‌شود.</p><div class="table-wrap"><table><thead><tr><th>گروه هزینه</th><th>تورم ماهانه (%)</th><th>نقطه‌ای (%)</th><th>سالانه (%)</th></tr></thead><tbody id="groupsTable"></tbody></table></div></article>
 </section>
 <section id="guide" class="page"><article class="panel"><h2>راهنمای محاسبه</h2><div class="guide"><h3>تفاوت شاخص‌های تورم</h3><p><b>ماهانه:</b> تغییر شاخص قیمت نسبت به ماه قبل.</p><p><b>نقطه‌به‌نقطه:</b> تغییر شاخص نسبت به ماه مشابه سال قبل.</p><p><b>سالانه:</b> تغییر میانگین شاخص ۱۲ ماه اخیر نسبت به میانگین ۱۲ ماه پیش از آن.</p><p><b>فصلی:</b> تغییر شاخص نسبت به فصل قبل؛ باید از خود شاخص محاسبه شود، نه میانگین ساده نرخ‌های ماهانه.</p><h3>فرمول‌های مالی</h3><p>خالص ثروت = مجموع دارایی‌ها − مجموع بدهی‌ها.</p><p>مانده جریان نقدی = درآمد ماهانه − هزینه ماهانه.</p><p>معادل طلا = مبلغ تومانی ÷ قیمت هر گرم طلای ۱۸ عیار.</p><p>معادل دلار یا فرانک = مبلغ تومانی ÷ نرخ همان ارز به تومان.</p><p>معادل نفت = (مبلغ تومانی ÷ نرخ دلار) ÷ قیمت هر بشکه نفت به دلار.</p><h3>حریم خصوصی</h3><p>درآمد، هزینه، دارایی، بدهی و اقساط در حافظه محلی مرورگر همین دستگاه نگهداری می‌شوند و به سرویس نرخ‌ها ارسال نمی‌شوند. پاک‌کردن داده‌های مرورگر ممکن است اطلاعات را حذف کند؛ مرتب پشتیبان بگیرید.</p></div></article></section>
-</main><footer>رصدگر قدرت خرید · نسخه آزمایشی · داده‌های شخصی محلی</footer>
+</main><footer>رصدگر قدرت خرید · داده‌های مالی رمزنگاری‌شده روی دستگاه</footer>
+</div>
 <script src="./app.js"></script>
 </body></html>
