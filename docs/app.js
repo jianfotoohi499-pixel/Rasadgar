@@ -52,8 +52,9 @@ function lockApp(){
 async function unlockApp(){
  const password=$("vaultPassword").value;
  if(password.length<8){$("lockMessage").textContent="رمز باید حداقل ۸ نویسه داشته باشد.";return;}
+ const raw=localStorage.getItem(VAULT);
+ if(!raw && $("vaultConfirm").value!==password){$("lockMessage").textContent="تکرار رمز با رمز اصلی یکسان نیست.";return;}
  try{
-  const raw=localStorage.getItem(VAULT);
   if(raw){
    const opened=await openVault(JSON.parse(raw),password);
    normalizeData(opened.data);vaultKey=opened.key;window.__vaultSalt=opened.salt;
@@ -67,7 +68,7 @@ async function unlockApp(){
    await persistVault();localStorage.removeItem(STORE);
   }
   unlocked=true;$("lockScreen").hidden=true;$("appShell").hidden=false;
-  $("lockMessage").textContent="";$("vaultPassword").value="";
+  $("lockMessage").textContent="";$("vaultPassword").value="";$("vaultConfirm").value="";
   if(!appInitialized){init();appInitialized=true;}else{render();}
   resetLockTimer();
  }catch(e){$("lockMessage").textContent="رمز نادرست است یا فایل اطلاعات قابل بازگشایی نیست.";}
@@ -240,5 +241,6 @@ function init(){
 $("unlockBtn").addEventListener("click",unlockApp);
 $("vaultPassword").addEventListener("keydown",e=>{if(e.key==="Enter")unlockApp();});
 $("lockBtn")?.addEventListener("click",lockApp);
+$("vaultConfirm").hidden=!!localStorage.getItem(VAULT);
 document.addEventListener("pointerdown",()=>{if(unlocked)resetLockTimer();},{passive:true});
 document.addEventListener("keydown",()=>{if(unlocked)resetLockTimer();});
