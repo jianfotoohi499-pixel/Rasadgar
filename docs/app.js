@@ -11,6 +11,7 @@ let data = {...defaults};
 let vaultKey = null;
 let unlocked = false;
 let lockTimer = null;
+let appInitialized = false;
 function normalizeData(d){
  data={...defaults,...(d||{})}; data.rates ||= {}; data.inflation ||= {groups:{}}; data.inflation.groups ||= {};
  data.entries ||= []; data.loans ||= []; data.rateHistory ||= [];
@@ -43,6 +44,7 @@ function resetLockTimer(){
 function lockApp(){
  if(!unlocked)return;
  unlocked=false;vaultKey=null;clearTimeout(lockTimer);
+ data={...defaults}; try{render();}catch{}
  $("appShell").hidden=true;$("lockScreen").hidden=false;
  $("lockMessage").textContent="برای دسترسی دوباره، رمز خود را وارد کنید.";
  $("vaultPassword").value="";$("vaultPassword").focus();
@@ -66,14 +68,8 @@ async function unlockApp(){
   }
   unlocked=true;$("lockScreen").hidden=true;$("appShell").hidden=false;
   $("lockMessage").textContent="";$("vaultPassword").value="";
-  $("unlockBtn").addEventListener("click",unlockApp);
-document.addEventListener("manual-lock",lockApp);
-$("lockBtn")?.addEventListener("click",lockApp);
-$("vaultPassword").addEventListener("keydown",e=>{if(e.key==="Enter")unlockApp();});
-document.addEventListener("pointerdown",()=>{if(unlocked)resetLockTimer();},{passive:true});
-document.addEventListener("keydown",()=>{if(unlocked)resetLockTimer();});
-if(!crypto?.subtle){$("lockMessage").textContent="برای رمزنگاری، مرورگر به‌روز و اتصال امن HTTPS لازم است.";}
-resetLockTimer();
+  if(!appInitialized){init();appInitialized=true;}else{render();}
+  resetLockTimer();
  }catch(e){$("lockMessage").textContent="رمز نادرست است یا فایل اطلاعات قابل بازگشایی نیست.";}
 }
 
@@ -241,4 +237,8 @@ function init(){
  if(!data.rates.meta?.checkedAt || Date.now()-Date.parse(data.rates.meta.checkedAt)>30*60*1000)refreshRates(false);
  setInterval(()=>refreshRates(false),30*60*1000);
 }
-init();
+$("unlockBtn").addEventListener("click",unlockApp);
+$("vaultPassword").addEventListener("keydown",e=>{if(e.key==="Enter")unlockApp();});
+$("lockBtn")?.addEventListener("click",lockApp);
+document.addEventListener("pointerdown",()=>{if(unlocked)resetLockTimer();},{passive:true});
+document.addEventListener("keydown",()=>{if(unlocked)resetLockTimer();});
