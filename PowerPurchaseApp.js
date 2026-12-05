@@ -2,7 +2,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {BackHandler, SafeAreaView, StatusBar, StyleSheet, Text, View, Pressable, ActivityIndicator} from 'react-native';
 import {WebView} from 'react-native-webview';
 
-const APP_URL = 'https://jianfotoohi499-pixel.github.io/Rasadgar/?app=android&v=15';
+const APP_URL = 'https://jianfotoohi499-pixel.github.io/Rasadgar/?app=android&v=16';
 
 export default function PowerPurchaseApp() {
   const web = useRef(null);
