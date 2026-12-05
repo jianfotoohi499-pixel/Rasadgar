@@ -376,7 +376,7 @@ async function refreshExtraCpi(){
 }
 function renderExtraCpi(){
  const rows=(data.cpiSeries||[]).slice().sort((a,b)=>String(a.period).localeCompare(String(b.period)));if(!rows.length)return;
- const x=rows[rows.length-1],v=data.cpiMeta?.vintage||x.vintage||"",dt=new Date(String(v).slice(0,7)+"-01T00:00:00"),stale=!Number.isNaN(dt.getTime())&&Date.now()-dt.getTime()>60*86400000;
+ const x=rows[rows.length-1],v=data.cpiMeta?.vintage||x.vintage||"",nowJ=new Intl.DateTimeFormat("en-CA-u-ca-persian",{year:"numeric",month:"2-digit",timeZone:"Asia/Tehran"}).format(new Date()),parts=nowJ.split("-"),vp=String(v).slice(0,7).split("-"),ageMonths=(Number(parts[0])-Number(vp[0]))*12+(Number(parts[1])-Number(vp[1])),stale=Number.isFinite(ageMonths)&&ageMonths>2;
  if($("cpiStatus"))$("cpiStatus").textContent="منبع: "+(data.cpiMeta?.source||"مجموعه داده بازنشرشده")+" · آخرین دوره: "+x.period+" · نسخه داده: "+v+" · "+(stale?"داده بیش از ۶۰ روز قدیمی است؛ نرخ جاری تلقی نشود.":"تازگی داده در محدوده قابل قبول است.");
  if($("cpiKpis"))$("cpiKpis").innerHTML=[["تورم ماهانه",x.monthly],["تورم نقطه‌ای",x.point],["تورم سالانه ۱۲ماهه",x.annual]].map(a=>'<article class="metric"><span>'+a[0]+'</span><strong>'+(a[1]==null?"—":fmt(a[1])+"٪")+'</strong><small>'+x.period+'</small></article>').join("");
  if($("cpiTable"))$("cpiTable").innerHTML=rows.slice(-24).reverse().map(a=>'<tr><td>'+esc(a.period)+'</td><td>'+(a.monthly==null?"—":fmt(a.monthly)+"٪")+'</td><td>'+(a.point==null?"—":fmt(a.point)+"٪")+'</td><td>'+(a.annual==null?"—":fmt(a.annual)+"٪")+'</td><td>'+(a.index==null?"—":fmt(a.index))+'</td></tr>').join("");
