@@ -17,6 +17,28 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Inspect latest 1405 CPI workbook
+        run: |
+          set -euo pipefail
+          curl -fL --retry 2 --max-time 90 "https://metror.ir/index.php?option=com_attachments&task=download&id=26" -o "$RUNNER_TEMP/cpi-1405-file"
+          python - <<'PY'
+          import pathlib, zipfile
+          p=pathlib.Path("$RUNNER_TEMP/cpi-1405-file")
+          raw=p.read_bytes()
+          print("1405 source bytes:",len(raw),"signature:",raw[:16])
+          if zipfile.is_zipfile(p):
+              import openpyxl
+              wb=openpyxl.load_workbook(p,read_only=True,data_only=True)
+              print("WORKBOOK SHEETS:",wb.sheetnames)
+              for ws in wb.worksheets:
+                  print("SHEET",ws.title,"DIM",ws.max_row,ws.max_column)
+                  for row in ws.iter_rows(min_row=1,max_row=min(ws.max_row,8),values_only=True):
+                      print("ROW",row[:20])
+          elif raw.startswith(b"%PDF"):
+              print("SOURCE FORMAT: PDF")
+          else:
+              print("SOURCE FORMAT: unknown; no conversion performed")
+          PY
       - name: Download public CPI group dataset
         run: |
           set -euo pipefail
