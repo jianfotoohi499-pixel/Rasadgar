@@ -318,8 +318,9 @@ function init(){
   navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>{
    $("offlineStatus").textContent="فعال";
    reg.update().catch(()=>{});
+   let controllerReloaded=false;
    navigator.serviceWorker.addEventListener("controllerchange",()=>{
-    if(!sessionStorage.getItem("rasadgar-sw-reloaded")){sessionStorage.setItem("rasadgar-sw-reloaded","1");location.reload();}
+    if(!controllerReloaded){controllerReloaded=true;location.reload();}
    });
   }).catch(()=>$("offlineStatus").textContent="غیرفعال");
  }else $("offlineStatus").textContent="پشتیبانی نمی‌شود";
