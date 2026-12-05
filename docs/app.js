@@ -203,7 +203,7 @@ function render(){
  $("installmentsTotal").textContent=money(data.loans.reduce((s,x)=>s+Number(x.payment||0),0));
  $("dashboardLoanCount").textContent=fmt(data.loans.filter(x=>Number(x.count)>0).length);
  $("dashboardDebtBalance").textContent=money(data.loans.reduce((s,x)=>s+Number(x.payment||0)*Number(x.count||0),0));
- $("dashboardLoansTable").innerHTML=data.loans.length?data.loans.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+money(x.payment)+'</td><td>'+fmt(x.count)+'</td><td>'+money(Number(x.payment||0)*Number(x.count||0))+'</td><td>'+formatPersianDate(lastInstallmentDate(x))+'</td></tr>').join(""):'<tr><td colspan="5" class="muted">هنوز قسطی ثبت نشده است.</td></tr>';
+ $("dashboardLoansTable").innerHTML=data.loans.length?data.loans.map(x=>{const scheduled=Number(x.payment||0)*Number(x.count||0),settle=Number(x.settlementValue||0),diff=settle?scheduled-settle:null;return '<tr><td>'+esc(x.name)+'</td><td>'+money(x.payment)+'</td><td>'+fmt(x.count)+'</td><td>'+money(scheduled)+'</td><td>'+formatPersianDate(lastInstallmentDate(x))+'</td><td>'+(settle?money(settle):"ثبت نشده")+'</td><td>'+(diff===null?"—":(diff>=0?"صرفه‌جویی ":"هزینه بیشتر ")+money(Math.abs(diff)))+'</td></tr>';}).join(""):'<tr><td colspan="7" class="muted">هنوز قسطی ثبت نشده است.</td></tr>';
  const assetRows=data.entries.filter(x=>x.type==="asset");
  $("dashboardAssetsTable").innerHTML=assetRows.length?assetRows.map(x=>'<tr><td>'+esc(x.category)+'</td><td>'+esc(x.name)+'</td><td>'+money(x.amount)+'</td></tr>').join(""):'<tr><td colspan="3" class="muted">هنوز دارایی ثبت نشده است.</td></tr>';
  $("dashboardAssetsSum").textContent=money(assets);
@@ -386,7 +386,7 @@ const baseExtraRender=render;
 render=function(){baseExtraRender();try{renderExtra();}catch(e){console.error(e);}};
 const baseExtraInit=init;
 init=function(){
- baseExtraInit();buildExtraUI();
+ baseExtraInit();buildExtraUI();renderExtra();
  $("expenseForm")?.addEventListener("submit",e=>{e.preventDefault();data.expenses.push({category:$("expenseCategory").value,name:$("expenseName").value.trim(),amount:Number($("expenseAmount").value)||0,date:$("expenseDate").value});e.target.reset();$("expenseDate").value=new Date().toISOString().slice(0,10);save();});
  $("fuelForm")?.addEventListener("submit",e=>{e.preventDefault();data.fuelLogs.push({date:$("fuelDate").value,liters:Number($("fuelLiters").value)||0,amount:Number($("fuelAmount").value)||0,odometer:Number($("fuelOdometer").value)||0});e.target.reset();$("fuelDate").value=new Date().toISOString().slice(0,10);save();});
  $("vehicleCostForm")?.addEventListener("submit",e=>{e.preventDefault();data.vehicleCosts.push({category:$("vehicleCostCategory").value,name:$("vehicleCostName").value.trim(),amount:Number($("vehicleCostAmount").value)||0,date:$("vehicleCostDate").value});e.target.reset();$("vehicleCostDate").value=new Date().toISOString().slice(0,10);save();});
