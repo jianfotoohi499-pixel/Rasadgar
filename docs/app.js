@@ -6,14 +6,81 @@ const cats = {
  debt:["وام بانکی","وام مسکن یا خودرو","خرید اقساطی","بدهی به اشخاص","بدهی تجاری","مالیات و تعهدات","سایر بدهی‌ها"]
 };
 const defaults = {income:130000000,expense:0,entries:[],loans:[],rates:{},inflation:{groups:{}},rateHistory:[]};
-let data;
-try { data = {...defaults,...JSON.parse(localStorage.getItem(STORE)||"{}")}; }
-catch { data = {...defaults}; }
-data.rates ||= {}; data.inflation ||= {groups:{}}; data.inflation.groups ||= {}; data.entries ||= []; data.loans ||= []; data.rateHistory ||= [];
+const VAULT = STORE + "-encrypted";
+let data = {...defaults};
+let vaultKey = null;
+let unlocked = false;
+let lockTimer = null;
+function normalizeData(d){
+ data={...defaults,...(d||{})}; data.rates ||= {}; data.inflation ||= {groups:{}}; data.inflation.groups ||= {};
+ data.entries ||= []; data.loans ||= []; data.rateHistory ||= [];
+}
+const enc = new TextEncoder(), dec = new TextDecoder();
+async function deriveKey(password,salt){
+ const material=await crypto.subtle.importKey("raw",enc.encode(password),"PBKDF2",false,["deriveKey"]);
+ return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:310000,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+async function sealData(d,key){
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,enc.encode(JSON.stringify(d)));
+ return {version:1,algorithm:"AES-GCM",kdf:"PBKDF2-SHA-256",iterations:310000,salt:Array.from(window.__vaultSalt),iv:Array.from(iv),cipher:Array.from(new Uint8Array(cipher))};
+}
+async function openVault(blob,password){
+ const salt=new Uint8Array(blob.salt),iv=new Uint8Array(blob.iv),cipher=new Uint8Array(blob.cipher);
+ const key=await deriveKey(password,salt);
+ const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,cipher);
+ return {data:JSON.parse(dec.decode(plain)),key,salt};
+}
+async function persistVault(){
+ if(!unlocked||!vaultKey)return;
+ const blob=await sealData(data,vaultKey);
+ localStorage.setItem(VAULT,JSON.stringify(blob));
+}
+function resetLockTimer(){
+ clearTimeout(lockTimer);
+ if(unlocked)lockTimer=setTimeout(()=>lockApp(),5*60*1000);
+}
+function lockApp(){
+ if(!unlocked)return;
+ unlocked=false;vaultKey=null;clearTimeout(lockTimer);
+ $("appShell").hidden=true;$("lockScreen").hidden=false;
+ $("lockMessage").textContent="برای دسترسی دوباره، رمز خود را وارد کنید.";
+ $("vaultPassword").value="";$("vaultPassword").focus();
+}
+async function unlockApp(){
+ const password=$("vaultPassword").value;
+ if(password.length<8){$("lockMessage").textContent="رمز باید حداقل ۸ نویسه داشته باشد.";return;}
+ try{
+  const raw=localStorage.getItem(VAULT);
+  if(raw){
+   const opened=await openVault(JSON.parse(raw),password);
+   normalizeData(opened.data);vaultKey=opened.key;window.__vaultSalt=opened.salt;
+  }else{
+   if(!crypto?.subtle)throw Error("مرورگر امن لازم است");
+   const legacy=localStorage.getItem(STORE);
+   let initial={...defaults};
+   if(legacy){try{initial={...defaults,...JSON.parse(legacy)}}catch{}}
+   const salt=crypto.getRandomValues(new Uint8Array(16));window.__vaultSalt=salt;
+   vaultKey=await deriveKey(password,salt);normalizeData(initial);
+   await persistVault();localStorage.removeItem(STORE);
+  }
+  unlocked=true;$("lockScreen").hidden=true;$("appShell").hidden=false;
+  $("lockMessage").textContent="";$("vaultPassword").value="";
+  $("unlockBtn").addEventListener("click",unlockApp);
+document.addEventListener("manual-lock",lockApp);
+$("lockBtn")?.addEventListener("click",lockApp);
+$("vaultPassword").addEventListener("keydown",e=>{if(e.key==="Enter")unlockApp();});
+document.addEventListener("pointerdown",()=>{if(unlocked)resetLockTimer();},{passive:true});
+document.addEventListener("keydown",()=>{if(unlocked)resetLockTimer();});
+if(!crypto?.subtle){$("lockMessage").textContent="برای رمزنگاری، مرورگر به‌روز و اتصال امن HTTPS لازم است.";}
+resetLockTimer();
+ }catch(e){$("lockMessage").textContent="رمز نادرست است یا فایل اطلاعات قابل بازگشایی نیست.";}
+}
+
 const fmt = n => Number(n||0).toLocaleString("fa-IR",{maximumFractionDigits:2});
 const money = n => fmt(Math.round(n))+" تومان";
 const esc = s => String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const save = () => { try { localStorage.setItem(STORE,JSON.stringify(data)); render(); } catch(e) { alert("فضای ذخیره‌سازی دستگاه کافی نیست. از اطلاعات پشتیبان بگیرید."); } };
+const save = async () => { try { await persistVault(); render(); resetLockTimer(); } catch(e) { alert("ذخیره رمزنگاری‌شده انجام نشد. فضای دستگاه را بررسی کنید."); } };
 const total = type => data.entries.filter(x=>x.type===type).reduce((s,x)=>s+Number(x.amount||0),0);
 function setupDynamicUI(){
  const ratesPanel = $("markets").querySelector(".panel");
@@ -99,7 +166,7 @@ async function refreshRates(manual=false){
   data.rates.meta={source:"Iran Market Data",url,checkedAt:new Date().toISOString(),publishedAt:payload.meta?.published_at||payload.meta?.tehran_time||null,problems};
   data.rates.date=payload.meta?.tehran_time||new Date().toISOString();
   data.rates.details=Object.fromEntries(Object.entries(found).map(([k,v])=>[k,v]));
-  addHistory();localStorage.setItem(STORE,JSON.stringify(data));render();
+  addHistory();await persistVault();render();
   $("ratesStatus").textContent=Object.keys(found).length+" نرخ تازه · "+(problems.length?"برخی نرخ‌ها ناموجود/قدیمی":"همه نرخ‌ها معتبر");
   $("ratesStatus").title="منبع: "+url+" | بررسی: "+new Date().toLocaleString("fa-IR");
   if(manual)alert("دریافت نرخ‌ها انجام شد. موارد قدیمی یا ناموجود جایگزین نشده‌اند.");
@@ -162,8 +229,8 @@ function init(){
  $("clearEntries").addEventListener("click",()=>{if(confirm("همه دارایی‌ها و بدهی‌های ثبت‌شده حذف شوند؟")){data.entries=[];save();}});
  $("ratesForm").addEventListener("submit",e=>{e.preventDefault();data.rates={...data.rates,usd:Number($("usdInput").value)||0,chf:Number($("chfInput").value)||0,gold:Number($("goldInput").value)||0,oil:Number($("oilInput").value)||0,date:$("rateDate").value};data.inflation={...data.inflation,monthly:$("cpiMonthly").value,point:$("cpiPoint").value,annual:$("cpiAnnual").value,quarter:$("cpiQuarter").value,ytd:$("cpiYtd").value};save();});
  $("groupsTable").addEventListener("change",e=>{if(e.target.dataset.group!==undefined){const i=e.target.dataset.group,k=e.target.dataset.field;data.inflation.groups[i] ||= {};data.inflation.groups[i][k]=e.target.value;save();}});
- $("exportBtn").addEventListener("click",()=>{const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="rasdgar-power-backup.json";a.click();URL.revokeObjectURL(a.href);});
- $("importFile").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d||!Array.isArray(d.entries)||!Array.isArray(d.loans))throw Error();data={...defaults,...d};data.rates ||= {};data.inflation ||= {groups:{}};data.inflation.groups ||= {};save();alert("پشتیبان بازیابی شد.");}catch{alert("فایل پشتیبان معتبر نیست.");}e.target.value="";});
+ $("exportBtn").addEventListener("click",async()=>{try{await persistVault();const blob=new Blob([localStorage.getItem(VAULT)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="rasdgar-encrypted-backup.json";a.click();URL.revokeObjectURL(a.href);}catch{alert("تهیه نسخه پشتیبان ناموفق بود.");}});
+ $("importFile").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{const backup=JSON.parse(await f.text());const password=prompt("رمز پشتیبان رمزنگاری‌شده را وارد کنید:");if(!password)throw Error();const opened=await openVault(backup,password);normalizeData(opened.data);vaultKey=opened.key;window.__vaultSalt=opened.salt;unlocked=true;await persistVault();render();alert("پشتیبان رمزنگاری‌شده بازیابی شد.");}catch{alert("رمز اشتباه است یا فایل پشتیبان معتبر نیست.");}e.target.value="";});
  $("incomeInput").value=data.income;$("expenseInput").value=data.expense;
  $("usdInput").value=data.rates.usd||"";$("chfInput").value=data.rates.chf||"";$("goldInput").value=data.rates.gold||"";$("oilInput").value=data.rates.oil||"";$("rateDate").value=data.rates.date||"";
  $("cpiMonthly").value=data.inflation.monthly||"";$("cpiPoint").value=data.inflation.point||"";$("cpiAnnual").value=data.inflation.annual||"";$("cpiQuarter").value=data.inflation.quarter||"";$("cpiYtd").value=data.inflation.ytd||"";
