@@ -9,7 +9,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: pages
+  group: pages-cpi-repair
   cancel-in-progress: true
 jobs:
   deploy:
@@ -43,7 +43,7 @@ jobs:
       - name: Download public CPI group dataset
         run: |
           set -euo pipefail
-          curl -fL --retry 3 --retry-delay 2 "https://drive.google.com/uc?export=download&id=1CmxU6X-5zbxx2Nyc-eDFE8ymQUwxIN4p" -o docs/cpi-groups.csv
+          curl -fL --retry 2 --retry-delay 2 --max-time 90 "https://drive.google.com/uc?export=download&id=1CmxU6X-5zbxx2Nyc-eDFE8ymQUwxIN4p" -o docs/cpi-groups.csv
           python - <<'PY'
           import csv, pathlib
           p=pathlib.Path("docs/cpi-groups.csv")
