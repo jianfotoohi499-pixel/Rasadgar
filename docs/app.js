@@ -5,7 +5,7 @@ const cats = {
  asset:["املاک و مستغلات","خودرو و وسایل نقلیه","طلا و فلزات گران‌بها","ارزهای خارجی","سهام و سرمایه‌گذاری","نقدینگی و سپرده‌ها","اندوخته بیمه‌ای قابل بازخرید","مطالبات و طلب‌ها","سهم کسب‌وکار و تجهیزات","موجودی کالا","دارایی دیجیتال","سایر دارایی‌ها"],
  debt:["وام بانکی","وام مسکن یا خودرو","خرید اقساطی","بدهی به اشخاص","بدهی تجاری","مالیات و تعهدات","سایر بدهی‌ها"]
 };
-const defaults = {income:130000000,expense:0,entries:[],loans:[],rates:{},inflation:{groups:{}},rateHistory:[]};
+const defaults = {income:130000000,expense:0,entries:[],loans:[],expenses:[],fuelLogs:[],vehicleCosts:[],cpiSeries:[],cpiMeta:{},weather:{},rates:{},inflation:{groups:{}},rateHistory:[]};
 const VAULT = STORE + "-encrypted";
 let data = {...defaults};
 let vaultKey = null;
@@ -14,7 +14,7 @@ let lockTimer = null;
 let appInitialized = false;
 function normalizeData(d){
  data={...defaults,...(d||{})}; data.rates ||= {}; data.inflation ||= {groups:{}}; data.inflation.groups ||= {};
- data.entries ||= []; data.loans ||= []; data.rateHistory ||= [];
+ data.entries ||= []; data.loans ||= []; data.expenses ||= []; data.fuelLogs ||= []; data.vehicleCosts ||= []; data.cpiSeries ||= []; data.cpiMeta ||= {}; data.weather ||= {}; data.rateHistory ||= [];
 }
 const enc = new TextEncoder(), dec = new TextDecoder();
 async function deriveKey(password,salt){
@@ -209,7 +209,7 @@ function render(){
  $("dashboardAssetsSum").textContent=money(assets);
  const max=Math.max(assets,debts,1);$("assetsBar").style.width=(assets/max*100)+"%";$("debtsBar").style.width=(debts/max*100)+"%";
  $("entriesTable").innerHTML=data.entries.length?data.entries.map((x,i)=>'<tr><td>'+(x.type==="asset"?"دارایی":"بدهی")+'</td><td>'+esc(x.category)+'</td><td>'+esc(x.name)+'</td><td>'+fmt(x.amount)+'</td><td><button class="danger" data-del-entry="'+i+'">حذف</button></td></tr>').join(""):'<tr><td colspan="5" class="muted">هنوز موردی ثبت نشده است.</td></tr>';
- $("loansTable").innerHTML=data.loans.length?data.loans.map((x,i)=>'<tr><td>'+esc(x.name)+'</td><td>'+fmt(x.payment)+'</td><td>'+fmt(x.count)+'</td><td>'+fmt(x.payment*x.count)+'</td><td>'+formatPersianDate(x.date)+'</td><td>'+formatPersianDate(lastInstallmentDate(x))+'</td><td><button class="danger" data-del-loan="'+i+'">حذف</button></td></tr>').join(""):'<tr><td colspan="7" class="muted">قسطی ثبت نشده است.</td></tr>';
+ $("loansTable").innerHTML=data.loans.length?data.loans.map((x,i)=>{const scheduled=Number(x.payment||0)*Number(x.count||0),settle=Number(x.settlementValue||0),diff=settle?scheduled-settle:null;return '<tr><td>'+esc(x.name)+'</td><td>'+fmt(x.payment)+'</td><td>'+fmt(x.count)+'</td><td>'+fmt(scheduled)+'</td><td>'+formatPersianDate(x.date)+'</td><td>'+formatPersianDate(lastInstallmentDate(x))+'</td><td>'+(settle?fmt(settle):"ثبت نشده")+'</td><td>'+(diff===null?"—":(diff>=0?"صرفه‌جویی ":"هزینه بیشتر ")+fmt(Math.abs(diff)))+'</td><td><button class="danger" data-del-loan="'+i+'">حذف</button></td></tr>';}).join(""):'<tr><td colspan="9" class="muted">قسطی ثبت نشده است.</td></tr>';
  const r=data.rates;
  $("usdRate").textContent=r.usd?fmt(r.usd):"ثبت نشده";$("chfRate").textContent=r.chf?fmt(r.chf):"ثبت نشده";
  $("goldRate").textContent=r.gold?fmt(r.gold):"ثبت نشده";$("oilRate").textContent=r.oil?fmt(r.oil)+" دلار":"ثبت نشده";
@@ -250,7 +250,7 @@ function init(){
  $("cashForm").addEventListener("submit",e=>{e.preventDefault();data.income=Number($("incomeInput").value)||0;data.expense=Number($("expenseInput").value)||0;save();});
  $("entryType").addEventListener("change",fillCategories);fillCategories();
  $("assetForm").addEventListener("submit",e=>{e.preventDefault();data.entries.push({type:$("entryType").value,category:$("entryCategory").value,name:$("entryName").value.trim(),amount:Number($("entryAmount").value)||0});e.target.reset();fillCategories();save();});
- $("loanForm").addEventListener("submit",e=>{e.preventDefault();data.loans.push({name:$("loanName").value.trim(),payment:Number($("loanPayment").value)||0,count:Number($("loanCount").value)||0,date:$("loanDate").value});e.target.reset();save();});
+ $("loanForm").addEventListener("submit",e=>{e.preventDefault();data.loans.push({name:$("loanName").value.trim(),payment:Number($("loanPayment").value)||0,count:Number($("loanCount").value)||0,date:$("loanDate").value,principal:Number($("loanPrincipal")?.value)||0,settlementValue:Number($("loanSettlement")?.value)||0,settlementDate:$("loanSettlementDate")?.value||""});e.target.reset();save();});
  document.addEventListener("click",e=>{if(e.target.dataset.delEntry!==undefined){data.entries.splice(Number(e.target.dataset.delEntry),1);save();}if(e.target.dataset.delLoan!==undefined){data.loans.splice(Number(e.target.dataset.delLoan),1);save();}});
  $("clearEntries").addEventListener("click",()=>{if(confirm("همه دارایی‌ها و بدهی‌های ثبت‌شده حذف شوند؟")){data.entries=[];save();}});
  $("ratesForm").addEventListener("submit",e=>{e.preventDefault();data.rates={...data.rates,usd:Number($("usdInput").value)||0,chf:Number($("chfInput").value)||0,gold:Number($("goldInput").value)||0,oil:Number($("oilInput").value)||0,date:$("rateDate").value};data.inflation={...data.inflation,monthly:$("cpiMonthly").value,point:$("cpiPoint").value,annual:$("cpiAnnual").value,quarter:$("cpiQuarter").value,ytd:$("cpiYtd").value};save();});
@@ -273,3 +273,126 @@ $("lockBtn")?.addEventListener("click",lockApp);
 $("vaultConfirm").hidden=!!localStorage.getItem(VAULT);$("vaultConfirmLabel").hidden=!!localStorage.getItem(VAULT);
 document.addEventListener("pointerdown",()=>{if(unlocked)resetLockTimer();},{passive:true});
 document.addEventListener("keydown",()=>{if(unlocked)resetLockTimer();});
+
+/* افزونه هزینه‌ها، خودرو، تورم اینترنتی و آب‌وهوا */
+const extraExpenseCats=["خوراک و مواد غذایی","مسکن و قبوض","درمان و بهداشت","حمل‌ونقل عمومی","آموزش","پوشاک","تفریح و سفر","ارتباطات","خدمات و تعمیرات منزل","خرید و کالا","سایر هزینه‌ها"];
+const extraVehicleCats=["بیمه شخص ثالث","بیمه بدنه","عوارض جاده‌ای و آزادراه","عوارض سالانه و شهرداری","معاینه فنی","تعمیرات موتور","تعمیرات گیربکس و انتقال قدرت","تعمیرات برق و باتری","لاستیک و جلوبندی","ترمز و ایمنی","بدنه و رنگ","سرویس دوره‌ای و روغن","قطعات و لوازم","کارواش و نظافت","سایر هزینه‌های خودرو"];
+function extraDate(v){if(!v)return "ثبت نشده";const d=new Date(v+"T12:00:00");return Number.isNaN(d.getTime())?esc(v):new Intl.DateTimeFormat("fa-IR-u-ca-persian",{dateStyle:"medium"}).format(d);}
+function extraMonth(v){const d=new Date((v||"")+"T12:00:00");return Number.isNaN(d.getTime())?"":new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tehran",year:"numeric",month:"2-digit"}).format(d);}
+function extraMonthSum(){const m=extraMonth(new Date().toISOString().slice(0,10));return [...data.expenses,...data.fuelLogs,...data.vehicleCosts].filter(x=>extraMonth(x.date)===m).reduce((s,x)=>s+Number(x.amount||0),0);}
+function buildExtraUI(){
+ const dash=$("dashboard"),personal=$("personal"),markets=$("markets");
+ if(dash&&!$("weatherPanel")){
+  const p=document.createElement("article");p.id="weatherPanel";p.className="panel";
+  p.innerHTML='<div class="panel-head"><h2>آب‌وهوا و کیفیت هوا · تهران</h2><button class="secondary" id="weatherRefresh" type="button">به‌روزرسانی</button></div><div id="weatherSummary" class="weather-grid"><p class="muted">در حال دریافت داده‌ها…</p></div><small id="weatherUpdated" class="muted"></small>';
+  const top=dash.querySelector(".grid.four");if(top)top.after(p);else dash.prepend(p);
+  const k=document.createElement("div");k.className="grid four";k.id="expenseKpis";
+  k.innerHTML='<article class="metric"><span>هزینه ثبت‌شده ماه جاری</span><strong id="recordedExpenseKpi">۰</strong><small>عمومی + خودرو</small></article><article class="metric"><span>هزینه خودرو ماه جاری</span><strong id="vehicleExpenseKpi">۰</strong><small>سوخت و جانبی</small></article><article class="metric"><span>تعداد ثبت هزینه‌ها</span><strong id="expenseCountKpi">۰</strong><small>همه دوره‌ها</small></article><article class="metric"><span>سوخت مصرفی ماه جاری</span><strong id="fuelLitersKpi">۰</strong><small>لیتر</small></article>';
+  p.after(k);
+ }
+ if(personal&&!$("expenseTools")){
+  const w=document.createElement("div");w.id="expenseTools";
+  w.innerHTML=[
+  '<article class="panel"><h2>ثبت هزینه‌های عمومی</h2><form id="expenseForm" class="form-grid four">',
+  '<label>دسته هزینه<select id="expenseCategory">',extraExpenseCats.map(x=>'<option>'+x+'</option>').join(""),'</select></label>',
+  '<label>شرح هزینه<input id="expenseName" required maxlength="80"></label><label>مبلغ (تومان)<input id="expenseAmount" type="number" min="0" required></label><label>تاریخ پرداخت<input id="expenseDate" type="date" required></label><button class="primary" type="submit">ثبت هزینه</button></form>',
+  '<div class="table-wrap"><table><thead><tr><th>تاریخ</th><th>دسته</th><th>شرح</th><th>مبلغ</th><th></th></tr></thead><tbody id="expensesTable"></tbody></table></div></article>',
+  '<article class="panel"><h2>سوخت‌گیری و کارکرد خودرو</h2><form id="fuelForm" class="form-grid four">',
+  '<label>تاریخ شارژ بنزین<input id="fuelDate" type="date" required></label><label>تعداد لیتر<input id="fuelLiters" type="number" min="0.01" step="0.01" required></label><label>هزینه سوخت (تومان)<input id="fuelAmount" type="number" min="0" required></label><label>کیلومترشمار خودرو<input id="fuelOdometer" type="number" min="0" required></label><button class="primary" type="submit">ثبت سوخت‌گیری</button></form>',
+  '<div class="table-wrap"><table><thead><tr><th>تاریخ</th><th>لیتر</th><th>هزینه</th><th>کیلومترشمار</th><th>فاصله از ثبت قبلی</th><th></th></tr></thead><tbody id="fuelTable"></tbody></table></div></article>',
+  '<article class="panel"><h2>بیمه، عوارض و تعمیرات خودرو</h2><form id="vehicleCostForm" class="form-grid four">',
+  '<label>دسته تخصصی<select id="vehicleCostCategory">',extraVehicleCats.map(x=>'<option>'+x+'</option>').join(""),'</select></label><label>شرح / محل خدمت<input id="vehicleCostName" required maxlength="80"></label><label>مبلغ (تومان)<input id="vehicleCostAmount" type="number" min="0" required></label><label>تاریخ پرداخت<input id="vehicleCostDate" type="date" required></label><button class="primary" type="submit">ثبت هزینه خودرو</button></form>',
+  '<div class="table-wrap"><table><thead><tr><th>تاریخ</th><th>دسته تخصصی</th><th>شرح</th><th>مبلغ</th><th></th></tr></thead><tbody id="vehicleCostsTable"></tbody></table></div></article>'
+  ].join("");
+  const loan=personal.querySelector("#loanForm")?.closest(".panel");if(loan)personal.insertBefore(w,loan);else personal.append(w);
+ }
+ if(markets&&!$("cpiAutoPanel")){
+  const p=document.createElement("article");p.id="cpiAutoPanel";p.className="panel";
+  p.innerHTML='<div class="panel-head"><h2>تاریخچه تورم ماهانه از اینترنت</h2><button class="secondary" id="cpiRefresh" type="button">دریافت داده تورم</button></div><p id="cpiStatus" class="note">داده با منبع و تاریخ آخرین نسخه نمایش داده می‌شود؛ داده قدیمی به‌عنوان نرخ جاری معرفی نخواهد شد.</p><div id="cpiKpis" class="grid four"></div><div class="table-wrap"><table><thead><tr><th>ماه شمسی</th><th>تورم ماهانه</th><th>تورم نقطه‌ای</th><th>تورم سالانه میانگین ۱۲ماهه</th><th>شاخص قیمت</th></tr></thead><tbody id="cpiTable"></tbody></table></div>';
+  markets.prepend(p);
+ }
+ const lf=$("loanForm");
+ if(lf&&!$("loanSettlement")){
+  const a=document.createElement("label");a.innerHTML='اصل بدهی / مبلغ قرارداد (تومان)<input id="loanPrincipal" type="number" min="0" placeholder="اختیاری">';
+  const b=document.createElement("label");b.innerHTML='مبلغ تسویه امروز (تومان)<input id="loanSettlement" type="number" min="0" placeholder="اختیاری">';
+  const c=document.createElement("label");c.innerHTML='تاریخ اعتبار مبلغ تسویه<input id="loanSettlementDate" type="date">';
+  const btn=lf.querySelector("button");lf.insertBefore(a,btn);lf.insertBefore(b,btn);lf.insertBefore(c,btn);
+  const th=lf.parentElement.querySelector("#loansTable")?.closest("table")?.querySelector("thead tr");
+  if(th&&!th.dataset.settlement){th.insertAdjacentHTML("beforeend","<th>مبلغ تسویه</th><th>صرفه تسویه</th>");th.dataset.settlement="1";}
+ }
+ ["expenseDate","fuelDate","vehicleCostDate"].forEach(id=>{if($(id)&&!$(id).value)$(id).value=new Date().toISOString().slice(0,10);});
+}
+function renderExtra(){
+ if(!$("expenseTools"))return;
+ const exp=data.expenses||[],fuel=data.fuelLogs||[],vc=data.vehicleCosts||[];
+ const month=extraMonth(new Date().toISOString().slice(0,10));
+ const general=exp.filter(x=>extraMonth(x.date)===month).reduce((s,x)=>s+Number(x.amount||0),0);
+ const fuelNow=fuel.filter(x=>extraMonth(x.date)===month);
+ const car= fuelNow.reduce((s,x)=>s+Number(x.amount||0),0)+vc.filter(x=>extraMonth(x.date)===month).reduce((s,x)=>s+Number(x.amount||0),0);
+ const all=exp.reduce((s,x)=>s+Number(x.amount||0),0)+fuel.reduce((s,x)=>s+Number(x.amount||0),0)+vc.reduce((s,x)=>s+Number(x.amount||0),0);
+ if($("recordedExpenseKpi"))$("recordedExpenseKpi").textContent=money(general+car);
+ if($("vehicleExpenseKpi"))$("vehicleExpenseKpi").textContent=money(car);
+ if($("expenseCountKpi"))$("expenseCountKpi").textContent=fmt(exp.length+fuel.length+vc.length);
+ if($("fuelLitersKpi"))$("fuelLitersKpi").textContent=fmt(fuelNow.reduce((s,x)=>s+Number(x.liters||0),0));
+ if($("cashKpi"))$("cashKpi").textContent=fmt(Number(data.income||0)-Number(data.expense||0)-general-car);
+ if($("expensesTable"))$("expensesTable").innerHTML=exp.length?exp.map((x,i)=>'<tr><td>'+extraDate(x.date)+'</td><td>'+esc(x.category)+'</td><td>'+esc(x.name)+'</td><td>'+fmt(x.amount)+'</td><td><button class="danger" data-extra-del-exp="'+i+'">حذف</button></td></tr>').join(""):'<tr><td colspan="5" class="muted">هزینه‌ای ثبت نشده است.</td></tr>';
+ const ordered=fuel.map((x,i)=>({...x,_i:i})).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+ if($("fuelTable"))$("fuelTable").innerHTML=ordered.length?ordered.slice().reverse().map(x=>{const ix=ordered.findIndex(y=>y._i===x._i),prev=ordered[ix-1],km=prev?Number(x.odometer)-Number(prev.odometer):null;return '<tr><td>'+extraDate(x.date)+'</td><td>'+fmt(x.liters)+'</td><td>'+fmt(x.amount)+'</td><td>'+fmt(x.odometer)+'</td><td>'+(km===null?"—":fmt(km)+" km")+'</td><td><button class="danger" data-extra-del-fuel="'+x._i+'">حذف</button></td></tr>';}).join(""):'<tr><td colspan="6" class="muted">سوخت‌گیری ثبت نشده است.</td></tr>';
+ if($("vehicleCostsTable"))$("vehicleCostsTable").innerHTML=vc.length?vc.map((x,i)=>'<tr><td>'+extraDate(x.date)+'</td><td>'+esc(x.category)+'</td><td>'+esc(x.name)+'</td><td>'+fmt(x.amount)+'</td><td><button class="danger" data-extra-del-vc="'+i+'">حذف</button></td></tr>').join(""):'<tr><td colspan="5" class="muted">هزینه جانبی خودرو ثبت نشده است.</td></tr>';
+ renderExtraWeather();renderExtraCpi();
+}
+function renderExtraWeather(){
+ const box=$("weatherSummary");if(!box)return;const w=data.weather||{};
+ if(!w.current){box.innerHTML='<p class="muted">داده هواشناسی در دسترس نیست.</p>';return;}
+ const c=w.current,d=w.daily||{},air=w.air?.current||{};
+ const card=(title,vals)=>'<div class="weather-day"><b>'+title+'</b>'+vals.map(v=>'<div class="weather-item"><small>'+v[0]+'</small><strong>'+v[1]+'</strong></div>').join("")+'</div>';
+ box.innerHTML=card("امروز",[["دما",fmt(c.temperature_2m)+"°"],["حس‌شده",fmt(c.apparent_temperature)+"°"],["بیشینه / کمینه",fmt(d.temperature_2m_max?.[0])+"° / "+fmt(d.temperature_2m_min?.[0])+"°"],["احتمال بارش",fmt(d.precipitation_probability_max?.[0])+"٪"]])+card("فردا",[["بیشینه / کمینه",fmt(d.temperature_2m_max?.[1])+"° / "+fmt(d.temperature_2m_min?.[1])+"°"],["احتمال بارش",fmt(d.precipitation_probability_max?.[1])+"٪"],["باد",fmt(c.wind_speed_10m)+" km/h"],["رطوبت",fmt(c.relative_humidity_2m)+"٪"]])+card("کیفیت هوا",[["AQI آمریکا",air.us_aqi??"—"],["PM2.5",air.pm2_5??"—"],["PM10",air.pm10??"—"],["ازن",air.ozone??"—"]]);
+ if($("weatherUpdated"))$("weatherUpdated").textContent="آخرین دریافت: "+new Date(w.updatedAt).toLocaleString("fa-IR")+" · پیش‌بینی مدل، نه اندازه‌گیری ایستگاه محلی";
+}
+async function refreshExtraWeather(){
+ const b=$("weatherRefresh");if(b){b.disabled=true;b.textContent="در حال دریافت…";}
+ try{
+  const lat=35.6892,lon=51.3890;
+  const u="https://api.open-meteo.com/v1/forecast?latitude="+lat+"&longitude="+lon+"&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=Asia%2FTehran&forecast_days=2";
+  const aq="https://air-quality-api.open-meteo.com/v1/air-quality?latitude="+lat+"&longitude="+lon+"&current=us_aqi,pm2_5,pm10,ozone,nitrogen_dioxide,sulphur_dioxide,carbon_monoxide&timezone=Asia%2FTehran";
+  const pair=await Promise.all([fetchJSON(u),fetchJSON(aq)]);
+  data.weather={current:pair[0].current,daily:pair[0].daily,air:pair[1],updatedAt:new Date().toISOString(),source:"Open-Meteo"};
+  await persistVault();renderExtraWeather();
+ }catch(e){if($("weatherSummary"))$("weatherSummary").innerHTML='<p class="muted">دریافت هواشناسی ناموفق بود؛ داده ذخیره‌شده حفظ شد.</p>';}
+ finally{if(b){b.disabled=false;b.textContent="به‌روزرسانی";}}
+}
+async function refreshExtraCpi(){
+ const b=$("cpiRefresh");if(b){b.disabled=true;b.textContent="در حال دریافت…";}
+ try{
+  const root="https://datasets-server.huggingface.co/rows?dataset=Farmaanaa%2Firan_cpi_statistical_center&config=mart&split=train&length=100&offset=";
+  let all=[];for(const off of [0,100,200]){const p=await fetchJSON(root+off);const rows=p.rows||[];all=all.concat(rows.map(x=>x.row||x));if(rows.length<100)break;}
+  const rows=all.filter(x=>String(x.freq)==="M"&&String(x.source_id)==="sci").sort((a,b)=>String(a.period).localeCompare(String(b.period)));
+  if(!rows.length)throw Error("No CPI rows");
+  data.cpiSeries=rows.map(x=>({period:x.period,monthly:x.inflation_mom,point:x.inflation_yoy,annual:x.inflation_annual,index:x.cpi_index,vintage:x.vintage}));
+  data.cpiMeta={source:"Farmaanaa · داده منتسب به مرکز آمار ایران",vintage:rows[rows.length-1].vintage||"",fetchedAt:new Date().toISOString()};
+  await persistVault();renderExtraCpi();
+ }catch(e){if($("cpiStatus"))$("cpiStatus").textContent="دریافت شاخص تورم ناموفق بود؛ داده قبلی حفظ شد. منبع جایگزین یا ورود دستی لازم است.";}
+ finally{if(b){b.disabled=false;b.textContent="دریافت داده تورم";}}
+}
+function renderExtraCpi(){
+ const rows=(data.cpiSeries||[]).slice().sort((a,b)=>String(a.period).localeCompare(String(b.period)));if(!rows.length)return;
+ const x=rows[rows.length-1],v=data.cpiMeta?.vintage||x.vintage||"",dt=new Date(String(v).slice(0,7)+"-01T00:00:00"),stale=!Number.isNaN(dt.getTime())&&Date.now()-dt.getTime()>60*86400000;
+ if($("cpiStatus"))$("cpiStatus").textContent="منبع: "+(data.cpiMeta?.source||"مجموعه داده بازنشرشده")+" · آخرین دوره: "+x.period+" · نسخه داده: "+v+" · "+(stale?"داده بیش از ۶۰ روز قدیمی است؛ نرخ جاری تلقی نشود.":"تازگی داده در محدوده قابل قبول است.");
+ if($("cpiKpis"))$("cpiKpis").innerHTML=[["تورم ماهانه",x.monthly],["تورم نقطه‌ای",x.point],["تورم سالانه ۱۲ماهه",x.annual]].map(a=>'<article class="metric"><span>'+a[0]+'</span><strong>'+(a[1]==null?"—":fmt(a[1])+"٪")+'</strong><small>'+x.period+'</small></article>').join("");
+ if($("cpiTable"))$("cpiTable").innerHTML=rows.slice(-24).reverse().map(a=>'<tr><td>'+esc(a.period)+'</td><td>'+(a.monthly==null?"—":fmt(a.monthly)+"٪")+'</td><td>'+(a.point==null?"—":fmt(a.point)+"٪")+'</td><td>'+(a.annual==null?"—":fmt(a.annual)+"٪")+'</td><td>'+(a.index==null?"—":fmt(a.index))+'</td></tr>').join("");
+}
+function updateExtraClock(){if($("today"))$("today").textContent=new Intl.DateTimeFormat("fa-IR-u-ca-persian",{dateStyle:"full",timeStyle:"medium",timeZone:"Asia/Tehran"}).format(new Date());}
+const baseExtraRender=render;
+render=function(){baseExtraRender();try{renderExtra();}catch(e){console.error(e);}};
+const baseExtraInit=init;
+init=function(){
+ baseExtraInit();buildExtraUI();
+ $("expenseForm")?.addEventListener("submit",e=>{e.preventDefault();data.expenses.push({category:$("expenseCategory").value,name:$("expenseName").value.trim(),amount:Number($("expenseAmount").value)||0,date:$("expenseDate").value});e.target.reset();$("expenseDate").value=new Date().toISOString().slice(0,10);save();});
+ $("fuelForm")?.addEventListener("submit",e=>{e.preventDefault();data.fuelLogs.push({date:$("fuelDate").value,liters:Number($("fuelLiters").value)||0,amount:Number($("fuelAmount").value)||0,odometer:Number($("fuelOdometer").value)||0});e.target.reset();$("fuelDate").value=new Date().toISOString().slice(0,10);save();});
+ $("vehicleCostForm")?.addEventListener("submit",e=>{e.preventDefault();data.vehicleCosts.push({category:$("vehicleCostCategory").value,name:$("vehicleCostName").value.trim(),amount:Number($("vehicleCostAmount").value)||0,date:$("vehicleCostDate").value});e.target.reset();$("vehicleCostDate").value=new Date().toISOString().slice(0,10);save();});
+ $("weatherRefresh")?.addEventListener("click",refreshExtraWeather);$("cpiRefresh")?.addEventListener("click",refreshExtraCpi);
+ document.addEventListener("click",e=>{if(e.target.dataset.extraDelExp!==undefined){data.expenses.splice(Number(e.target.dataset.extraDelExp),1);save();}if(e.target.dataset.extraDelFuel!==undefined){data.fuelLogs.splice(Number(e.target.dataset.extraDelFuel),1);save();}if(e.target.dataset.extraDelVc!==undefined){data.vehicleCosts.splice(Number(e.target.dataset.extraDelVc),1);save();}});
+ updateExtraClock();setInterval(updateExtraClock,1000);
+ if(!data.weather?.updatedAt||Date.now()-Date.parse(data.weather.updatedAt)>1800000)refreshExtraWeather();
+ if(!data.cpiSeries?.length||Date.now()-Date.parse(data.cpiMeta?.fetchedAt||0)>604800000)refreshExtraCpi();
+};
