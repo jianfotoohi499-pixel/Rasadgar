@@ -24,6 +24,7 @@ function setupDynamicUI(){
  }
  const ratesStatus=$("ratesStatus");
  if(ratesStatus) ratesStatus.title="منبع: Iran Market Data · به‌روزرسانی تقریبی هر ۳۰ دقیقه";
+ document.querySelectorAll(".rate-grid > div").forEach((box,i)=>{if(!box.querySelector(".rate-time")){const t=document.createElement("small");t.className="rate-time";t.dataset.rateTime=["usd","chf","gold","oil"][i];box.appendChild(t);}});
  const groupBody=$("groupsTable");
  if(groupBody) groupBody.innerHTML=groups.map((g,i)=>'<tr><td>'+g+'</td><td><input aria-label="تورم ماهانه '+g+'" data-group="'+i+'" data-field="monthly" type="number" step="0.01" placeholder="—"></td><td><input aria-label="تورم نقطه‌ای '+g+'" data-group="'+i+'" data-field="point" type="number" step="0.01" placeholder="—"></td><td><input aria-label="تورم سالانه '+g+'" data-group="'+i+'" data-field="annual" type="number" step="0.01" placeholder="—"></td></tr>').join("");
  const markets=$("markets");
@@ -119,6 +120,7 @@ function render(){
  const r=data.rates;
  $("usdRate").textContent=r.usd?fmt(r.usd):"ثبت نشده";$("chfRate").textContent=r.chf?fmt(r.chf):"ثبت نشده";
  $("goldRate").textContent=r.gold?fmt(r.gold):"ثبت نشده";$("oilRate").textContent=r.oil?fmt(r.oil)+" دلار":"ثبت نشده";
+ document.querySelectorAll(".rate-time").forEach(el=>{const d=r.details?.[el.dataset.rateTime];el.textContent=d?.asof?"داده بازار: "+new Date(d.asof).toLocaleString("fa-IR"):"زمان داده ثبت نشده";});
  $("lastUpdated").textContent=r.meta?.checkedAt?new Date(r.meta.checkedAt).toLocaleString("fa-IR"):r.date||"ثبت نشده";
  $("ratesStatus").textContent=r.meta?.checkedAt?"آخرین بررسی: "+new Date(r.meta.checkedAt).toLocaleTimeString("fa-IR"):"در انتظار به‌روزرسانی";
  const conversionRows=[];
