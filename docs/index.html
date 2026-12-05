@@ -7,10 +7,10 @@
 <title>رصدگر قدرت خرید</title>
 </head>
 <body>
-<section id="lockScreen" class="lock-screen">
+<section id="lockScreen" class="lock-screen" hidden>
  <div class="lock-card">
   <div class="lock-symbol">🔒</div><h1>رصدگر قدرت خرید</h1>
-  <p>اطلاعات مالی این برنامه فقط روی همین دستگاه و به‌صورت رمزنگاری‌شده نگهداری می‌شود.</p>
+  <p>فضای محلی رمزنگاری‌شده در حال راه‌اندازی است. خزانه رمزدار قبلی بدون تغییر حفظ می‌شود.</p>
   <label for="vaultPassword">رمز عبور شخصی (حداقل ۸ نویسه)</label>
   <input id="vaultPassword" type="password" minlength="8" autocomplete="current-password" placeholder="رمز را وارد یا در اولین اجرا ایجاد کنید">
   <label for="vaultConfirm" id="vaultConfirmLabel">تکرار رمز برای تأیید در اولین اجرا</label>
@@ -20,7 +20,7 @@
  </div>
 </section>
 <div id="appShell" hidden>
-<header class="top"><div><span class="eyebrow">داشبورد اقتصادی و مالی</span><h1>رصدگر قدرت خرید</h1><p>پایش تورم، دارایی، بدهی و ارزش واقعی پول</p></div><div class="top-actions"><span id="today"></span><button id="installBtn" class="ghost" hidden>نصب برنامه</button><button id="lockBtn" class="ghost" type="button" onclick="document.dispatchEvent(new Event('manual-lock'))">قفل برنامه</button></div></header>
+<header class="top"><div><span class="eyebrow">داشبورد اقتصادی و مالی</span><h1>رصدگر قدرت خرید</h1><p>پایش تورم، دارایی، بدهی و ارزش واقعی پول</p></div><div class="top-actions"><span id="today"></span><button id="installBtn" class="ghost" hidden>نصب برنامه</button></div></header>
 <nav class="tabs" aria-label="بخش‌ها"><button class="tab active" data-tab="dashboard">داشبورد</button><button class="tab" data-tab="personal">اطلاعات مالی</button><button class="tab" data-tab="markets">نرخ‌ها و تورم</button><button class="tab" data-tab="guide">راهنما</button></nav>
 <main>
 <section id="dashboard" class="page active">
@@ -38,7 +38,7 @@
 </div>
 <div class="grid two">
 <article class="panel"><h2>خلاصه دارایی و بدهی</h2><div class="bar-row"><span>دارایی</span><b id="assetsTotal">۰</b></div><div class="bar"><i id="assetsBar"></i></div><div class="bar-row"><span>بدهی</span><b id="debtsTotal">۰</b></div><div class="bar debt"><i id="debtsBar"></i></div><div class="bar-row"><span>اقساط ماهانه</span><b id="installmentsTotal">۰</b></div></article>
-<article class="panel"><h2>وضعیت داده‌ها</h2><ul class="status-list"><li><span>اطلاعات شخصی</span><b class="ok">فقط روی همین دستگاه</b></li><li><span>دسترسی آفلاین</span><b id="offlineStatus">در حال بررسی</b></li><li><span>آخرین ثبت نرخ‌ها</span><b id="lastUpdated">ثبت نشده</b></li></ul><button id="exportBtn" class="secondary">پشتیبان‌گیری از اطلاعات</button><label class="file-btn">بازیابی پشتیبان<input id="importFile" type="file" accept="application/json"></label></article>
+<article class="panel"><h2>وضعیت داده‌ها</h2><ul class="status-list"><li><span>اطلاعات شخصی</span><b class="ok">فقط روی همین دستگاه</b></li><li><span>دسترسی آفلاین</span><b id="offlineStatus">در حال بررسی</b></li><li><span>آخرین ثبت نرخ‌ها</span><b id="lastUpdated">ثبت نشده</b></li></ul><button id="exportBtn" class="secondary">پشتیبان‌گیری از اطلاعات</button><label class="file-btn">بازیابی پشتیبان همین دستگاه<input id="importFile" type="file" accept="application/json"></label></article>
 </div>
 <div class="grid two"><article class="panel"><div class="panel-head"><h2>جدول اقساط در داشبورد</h2><span class="muted">تعداد فعال: <b id="dashboardLoanCount">۰</b></span></div><div class="summary-strip"><span>مجموع بدهی اقساط</span><strong id="dashboardDebtBalance">۰ تومان</strong></div><div class="table-wrap"><table><thead><tr><th>عنوان قسط</th><th>مبلغ هر قسط</th><th>تعداد مانده</th><th>بدهی باقی‌مانده</th><th>تاریخ آخرین قسط</th><th>مبلغ تسویه</th><th>صرفه تسویه</th></tr></thead><tbody id="dashboardLoansTable"><tr><td colspan="5" class="muted">هنوز قسطی ثبت نشده است.</td></tr></tbody></table></div></article><article class="panel"><div class="panel-head"><h2>جدول دارایی‌ها در داشبورد</h2><span class="muted">جمع کل: <b id="dashboardAssetsSum">۰ تومان</b></span></div><div class="table-wrap"><table><thead><tr><th>دسته دارایی</th><th>شرح دارایی</th><th>ارزش (تومان)</th></tr></thead><tbody id="dashboardAssetsTable"><tr><td colspan="3" class="muted">هنوز دارایی ثبت نشده است.</td></tr></tbody></table></div></article></div>
 </section>
@@ -53,10 +53,10 @@
 <section id="markets" class="page">
 <article class="panel"><h2>ثبت نرخ‌های مرجع</h2><p class="note">همه نرخ‌ها با واحد مشخص ذخیره می‌شوند. اگر داده‌ای وارد نشده باشد، معادل آن نمایش داده نمی‌شود.</p><form id="ratesForm" class="form-grid four"><label>دلار آزاد (تومان)<input id="usdInput" type="number" min="0"></label><label>فرانک سوئیس (تومان)<input id="chfInput" type="number" min="0"></label><label>طلای ۱۸ عیار (تومان/گرم)<input id="goldInput" type="number" min="0"></label><label>نفت برنت (دلار/بشکه)<input id="oilInput" type="number" min="0" step="0.01"></label><label>تورم ماهانه کل (%)<input id="cpiMonthly" type="number" step="0.01"></label><label>تورم نقطه‌به‌نقطه (%)<input id="cpiPoint" type="number" step="0.01"></label><label>تورم سالانه میانگین ۱۲ماهه (%)<input id="cpiAnnual" type="number" step="0.01"></label><label>تاریخ مرجع داده‌ها<input id="rateDate" type="date"></label><button class="primary" type="submit">ذخیره نرخ‌ها</button></form></article>
 <div class="grid two"><article class="panel"><h2>تبدیل درآمد ماهانه به دارایی مرجع</h2><div id="conversions" class="conversion-list"></div></article><article class="panel"><h2>شاخص‌های تورم ثبت‌شده</h2><div id="inflationSummary" class="conversion-list"><p class="muted">داده رسمی هنوز وارد نشده است.</p></div></article></div>
-<article class="panel"><h2>تفکیک ۱۲ گروه شاخص قیمت مصرف‌کننده</h2><p class="note">برای محاسبه تورم شخصی، نرخ گروه‌ها و سهم هر گروه از هزینه خانوار باید با داده رسمی و وزن‌های معتبر ثبت شوند. فعلاً از نمایش اعداد ساختگی خودداری می‌شود.</p><div class="table-wrap"><table><thead><tr><th>گروه هزینه</th><th>تورم ماهانه (%)</th><th>نقطه‌ای (%)</th><th>سالانه (%)</th></tr></thead><tbody id="groupsTable"></tbody></table></div></article>
+<article class="panel"><div class="panel-head"><h2>تفکیک ۱۲ گروه شاخص قیمت مصرف‌کننده</h2><button id="cpiGroupsRefresh" class="secondary">دریافت داده گروه‌ها</button></div><p id="cpiGroupsStatus" class="note">هنوز داده گروهی دریافت نشده است. برای دریافت، دکمه را بزنید.</p><div class="table-wrap"><table><thead><tr><th>گروه هزینه</th><th>آخرین ماه</th><th>تورم ماهانه (%)</th><th>نقطه‌ای (%)</th><th>سالانه (%)</th></tr></thead><tbody id="groupsTable"><tr><td colspan="5" class="muted">داده‌ای ثبت نشده است.</td></tr></tbody></table></div><h3>تاریخچه ماهانه ۱۲ گروه</h3><div class="table-wrap"><table><thead><tr><th>ماه</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th><th>11</th><th>12</th></tr></thead><tbody id="cpiGroupsHistoryTable"></tbody></table></div></article>
 </section>
 <section id="guide" class="page"><article class="panel"><h2>راهنمای محاسبه</h2><div class="guide"><h3>تفاوت شاخص‌های تورم</h3><p><b>ماهانه:</b> تغییر شاخص قیمت نسبت به ماه قبل.</p><p><b>نقطه‌به‌نقطه:</b> تغییر شاخص نسبت به ماه مشابه سال قبل.</p><p><b>سالانه:</b> تغییر میانگین شاخص ۱۲ ماه اخیر نسبت به میانگین ۱۲ ماه پیش از آن.</p><p><b>فصلی:</b> تغییر شاخص نسبت به فصل قبل؛ باید از خود شاخص محاسبه شود، نه میانگین ساده نرخ‌های ماهانه.</p><h3>فرمول‌های مالی</h3><p>خالص ثروت = مجموع دارایی‌ها − مجموع بدهی‌ها.</p><p>مانده جریان نقدی = درآمد ماهانه − هزینه ماهانه.</p><p>معادل طلا = مبلغ تومانی ÷ قیمت هر گرم طلای ۱۸ عیار.</p><p>معادل دلار یا فرانک = مبلغ تومانی ÷ نرخ همان ارز به تومان.</p><p>معادل نفت = (مبلغ تومانی ÷ نرخ دلار) ÷ قیمت هر بشکه نفت به دلار.</p><h3>حریم خصوصی</h3><p>درآمد، هزینه، دارایی، بدهی و اقساط در حافظه محلی مرورگر همین دستگاه نگهداری می‌شوند و به سرویس نرخ‌ها ارسال نمی‌شوند. پاک‌کردن داده‌های مرورگر ممکن است اطلاعات را حذف کند؛ مرتب پشتیبان بگیرید.</p></div></article></section>
-</main><footer>رصدگر قدرت خرید · داده‌های مالی رمزنگاری‌شده روی دستگاه</footer>
+</main><footer>رصدگر قدرت خرید · داده‌های مالی رمزنگاری‌شده روی همین دستگاه</footer>
 </div>
 <script src="./app.js"></script>
 </body></html>
