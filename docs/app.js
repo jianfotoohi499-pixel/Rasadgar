@@ -7,6 +7,10 @@ const cats = {
 };
 const defaults = {income:130000000,expense:0,entries:[],loans:[],expenses:[],fuelLogs:[],vehicleCosts:[],cpiSeries:[],cpiMeta:{},weather:{},rates:{},inflation:{groups:{}},rateHistory:[]};
 const VAULT = STORE + "-encrypted";
+const AUTO_VAULT = STORE + "-device-encrypted";
+const KEY_DB = STORE + "-device-key";
+let autoMode = false;
+let autoKey = null;
 let data = {...defaults};
 let vaultKey = null;
 let unlocked = false;
@@ -14,7 +18,7 @@ let lockTimer = null;
 let appInitialized = false;
 function normalizeData(d){
  data={...defaults,...(d||{})}; data.rates ||= {}; data.inflation ||= {groups:{}}; data.inflation.groups ||= {};
- data.entries ||= []; data.loans ||= []; data.expenses ||= []; data.fuelLogs ||= []; data.vehicleCosts ||= []; data.cpiSeries ||= []; data.cpiMeta ||= {}; data.weather ||= {}; data.rateHistory ||= [];
+ data.entries ||= []; data.loans ||= []; data.payrollItems ||= []; data.extraIncome ||= []; data.cpiGroupSeries ||= []; data.cpiGroupMeta ||= {}; data.expenses ||= []; data.fuelLogs ||= []; data.vehicleCosts ||= []; data.cpiSeries ||= []; data.cpiMeta ||= {}; data.weather ||= {}; data.rateHistory ||= [];
 }
 const enc = new TextEncoder(), dec = new TextDecoder();
 async function deriveKey(password,salt){
@@ -33,11 +37,60 @@ async function openVault(blob,password){
  return {data:JSON.parse(dec.decode(plain)),key,salt};
 }
 async function persistVault(){
+ if(autoMode && autoKey){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},autoKey,enc.encode(JSON.stringify(data)));
+  localStorage.setItem(AUTO_VAULT,JSON.stringify({version:1,algorithm:"AES-GCM-DEVICE-KEY",iv:Array.from(iv),cipher:Array.from(new Uint8Array(cipher))}));
+  return;
+ }
  if(!vaultKey)return;
  const blob=await sealData(data,vaultKey);
  localStorage.setItem(VAULT,JSON.stringify(blob));
 }
+function openKeyDb(){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open(KEY_DB,1);
+  req.onupgradeneeded=()=>req.result.createObjectStore("keys");
+  req.onsuccess=()=>resolve(req.result);
+  req.onerror=()=>reject(req.error);
+ });
+}
+async function getDeviceKey(){
+ const db=await openKeyDb();
+ let key=await new Promise((resolve,reject)=>{
+  const tx=db.transaction("keys","readonly"),r=tx.objectStore("keys").get("aes-gcm");
+  r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);
+ });
+ if(!key){
+  key=await crypto.subtle.generateKey({name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction("keys","readwrite");tx.objectStore("keys").put(key,"aes-gcm");
+   tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+  });
+ }
+ db.close();return key;
+}
+async function startAutoWorkspace(){
+ if(!crypto?.subtle || !("indexedDB" in window))throw Error("مرورگر از ذخیره‌سازی امن کلید پشتیبانی نمی‌کند.");
+ autoKey=await getDeviceKey();autoMode=true;
+ const raw=localStorage.getItem(AUTO_VAULT);
+ if(raw){
+  const blob=JSON.parse(raw);
+  const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(blob.iv)},autoKey,new Uint8Array(blob.cipher));
+  normalizeData(JSON.parse(dec.decode(plain)));
+ }else normalizeData({...defaults});
+ unlocked=true;vaultKey=null;
+ $("lockScreen").hidden=true;$("appShell").hidden=false;
+ if(localStorage.getItem(VAULT)){
+  const note=document.createElement("div");note.className="legacy-note";
+  note.textContent="بایگانی رمزنگاری‌شده نسخه قبلی حفظ شده است؛ چون رمز آن در دسترس نیست، اطلاعات آن در این فضای جدید باز نشده و تغییری هم در آن ایجاد نشده است.";
+  $("appShell").querySelector("main").prepend(note);
+ }
+ if(!appInitialized){init();appInitialized=true;}else render();
+ await persistVault();
+}
 function resetLockTimer(){
+ if(autoMode)return;
  clearTimeout(lockTimer);
  if(unlocked)lockTimer=setTimeout(()=>lockApp(),5*60*1000);
 }
@@ -255,8 +308,8 @@ function init(){
  $("clearEntries").addEventListener("click",()=>{if(confirm("همه دارایی‌ها و بدهی‌های ثبت‌شده حذف شوند؟")){data.entries=[];save();}});
  $("ratesForm").addEventListener("submit",e=>{e.preventDefault();data.rates={...data.rates,usd:Number($("usdInput").value)||0,chf:Number($("chfInput").value)||0,gold:Number($("goldInput").value)||0,oil:Number($("oilInput").value)||0,date:$("rateDate").value};data.inflation={...data.inflation,monthly:$("cpiMonthly").value,point:$("cpiPoint").value,annual:$("cpiAnnual").value,quarter:$("cpiQuarter").value,ytd:$("cpiYtd").value};save();});
  $("groupsTable").addEventListener("change",e=>{if(e.target.dataset.group!==undefined){const i=e.target.dataset.group,k=e.target.dataset.field;data.inflation.groups[i] ||= {};data.inflation.groups[i][k]=e.target.value;save();}});
- $("exportBtn").addEventListener("click",async()=>{try{await persistVault();const blob=new Blob([localStorage.getItem(VAULT)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="rasdgar-encrypted-backup.json";a.click();URL.revokeObjectURL(a.href);}catch{alert("تهیه نسخه پشتیبان ناموفق بود.");}});
- $("importFile").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{const backup=JSON.parse(await f.text());const password=prompt("رمز پشتیبان رمزنگاری‌شده را وارد کنید:");if(!password)throw Error();const opened=await openVault(backup,password);normalizeData(opened.data);vaultKey=opened.key;window.__vaultSalt=opened.salt;unlocked=true;await persistVault();render();alert("پشتیبان رمزنگاری‌شده بازیابی شد.");}catch{alert("رمز اشتباه است یا فایل پشتیبان معتبر نیست.");}e.target.value="";});
+ $("exportBtn").addEventListener("click",async()=>{try{await persistVault();const raw=localStorage.getItem(AUTO_VAULT);if(!raw)throw Error();const blob=new Blob([raw],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="rasdgar-device-encrypted-backup.json";a.click();URL.revokeObjectURL(a.href);alert("پشتیبان رمزنگاری‌شده ساخته شد. این نسخه فقط با کلید همین دستگاه قابل بازیابی است؛ آن را همراه با داده مرورگر حذف نکنید.");}catch{alert("تهیه نسخه پشتیبان ناموفق بود.");}});
+ $("importFile").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{const backup=JSON.parse(await f.text());const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(backup.iv)},autoKey,new Uint8Array(backup.cipher));normalizeData(JSON.parse(dec.decode(plain)));await persistVault();syncInputs();render();alert("پشتیبان همین دستگاه بازیابی شد.");}catch{alert("این پشتیبان با کلید همین دستگاه ساخته نشده یا فایل معتبر نیست.");}e.target.value="";});
  $("incomeInput").value=data.income;$("expenseInput").value=data.expense;
  $("usdInput").value=data.rates.usd||"";$("chfInput").value=data.rates.chf||"";$("goldInput").value=data.rates.gold||"";$("oilInput").value=data.rates.oil||"";$("rateDate").value=data.rates.date||"";
  $("cpiMonthly").value=data.inflation.monthly||"";$("cpiPoint").value=data.inflation.point||"";$("cpiAnnual").value=data.inflation.annual||"";$("cpiQuarter").value=data.inflation.quarter||"";$("cpiYtd").value=data.inflation.ytd||"";
@@ -396,3 +449,187 @@ init=function(){
  if(!data.weather?.updatedAt||Date.now()-Date.parse(data.weather.updatedAt)>1800000)refreshExtraWeather();
  if(!data.cpiSeries?.length||Date.now()-Date.parse(data.cpiMeta?.fetchedAt||0)>604800000)refreshExtraCpi();
 };
+
+
+/* شروع فضای محلی بدون رمز؛ بایگانی قدیمی دست‌نخورده می‌ماند. */
+startAutoWorkspace().catch(err=>{
+ const screen=document.getElementById("lockScreen"),msg=document.getElementById("lockMessage");
+ if(screen)screen.hidden=false;
+ ["vaultPassword","vaultConfirm","vaultConfirmLabel","unlockBtn"].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=true;});
+ if(msg)msg.textContent="راه‌اندازی فضای محلی امن ناموفق بود: "+(err?.message||"خطای مرورگر")+"؛ داده‌های قبلی دست‌نخورده باقی مانده‌اند.";
+});
+
+
+/* فیش حقوقی و دریافتی‌های مستقل */
+const payrollGroups = [
+ "حقوق پایه","پایه سنوات","حق مسکن","بن خواربار","حق اولاد","حق تأهل",
+ "اضافه‌کاری","شب‌کاری و نوبت‌کاری","حق مأموریت","فوق‌العاده شغل",
+ "حق جذب","سایر مزایا","بیمه سهم کارمند","مالیات حقوق","سایر کسورات"
+];
+const extraIncomeTypes = ["پاداش","آکورد","رکورد","ایساکو خرید"];
+function payMonth(v){
+ if(!v)return "";
+ const d=new Date(v+"T12:00:00");
+ return Number.isNaN(d.getTime())?"":new Intl.DateTimeFormat("en-CA-u-ca-persian",{year:"numeric",month:"2-digit",timeZone:"Asia/Tehran"}).format(d);
+}
+function payMonthLabel(v){
+ const m=String(v||"").split("-");
+ return m.length===2?m[0]+"/"+m[1]:String(v||"");
+}
+function payrollTotals(month){
+ const rows=(data.payrollItems||[]).filter(x=>payMonth(x.date)===month);
+ const gross=rows.filter(x=>x.kind==="earning").reduce((s,x)=>s+Number(x.amount||0),0);
+ const deductions=rows.filter(x=>x.kind==="deduction").reduce((s,x)=>s+Number(x.amount||0),0);
+ const extra=(data.extraIncome||[]).filter(x=>payMonth(x.date)===month);
+ return {gross,deductions,net:gross-deductions,extra,extraTotal:extra.reduce((s,x)=>s+Number(x.amount||0),0),rows};
+}
+function buildPayrollUI(){
+ const personal=$("personal"),dash=$("dashboard"),markets=$("markets");
+ if(personal&&!$("payrollTools")){
+  const wrap=document.createElement("div");wrap.id="payrollTools";
+  wrap.innerHTML=
+  '<article class="panel"><h2>ثبت ریز فیش حقوقی</h2><p class="note">هر ردیف از فیش را جداگانه ثبت کنید. مزایا و کسورات تفکیک می‌شوند و جمع خالص هر ماه خودکار محاسبه می‌شود.</p><form id="payrollForm" class="form-grid four">'+
+  '<label>نوع ردیف<select id="payKind"><option value="earning">حقوق و مزایا</option><option value="deduction">کسورات</option></select></label>'+
+  '<label>عنوان فیش<select id="payCategory">'+payrollGroups.map(x=>'<option>'+x+'</option>').join("")+'</select></label>'+
+  '<label>مبلغ (تومان)<input id="payAmount" type="number" min="0" step="1000" required></label>'+
+  '<label>ماه / تاریخ فیش<input id="payDate" type="date" required></label>'+
+  '<label>توضیحات<input id="payNote" maxlength="100" placeholder="اختیاری"></label><button class="primary" type="submit">ثبت ردیف فیش</button></form>'+
+  '<div class="table-wrap"><table><thead><tr><th>ماه</th><th>نوع</th><th>عنوان</th><th>توضیحات</th><th>مبلغ</th><th></th></tr></thead><tbody id="payrollTable"></tbody></table></div></article>'+
+  '<article class="panel"><h2>ثبت دریافتی‌ها و خریدهای جداگانه</h2><p class="note">پاداش، آکورد، رکورد و خرید ایساکو مستقل از فیش حقوقی ثبت می‌شوند و در جمع جداگانه داشبورد می‌آیند.</p><form id="extraIncomeForm" class="form-grid four">'+
+  '<label>نوع پرداخت / ثبت<select id="extraIncomeType">'+extraIncomeTypes.map(x=>'<option>'+x+'</option>').join("")+'</select></label>'+
+  '<label>مبلغ (تومان)<input id="extraIncomeAmount" type="number" min="0" required></label>'+
+  '<label>تاریخ ثبت<input id="extraIncomeDate" type="date" required></label>'+
+  '<label>شرح<input id="extraIncomeNote" maxlength="100" placeholder="شرح یا شماره سند"></label>'+
+  '<button class="primary" type="submit">ثبت مورد مستقل</button></form>'+
+  '<div class="table-wrap"><table><thead><tr><th>ماه</th><th>عنوان</th><th>شرح</th><th>مبلغ (تومان)</th><th></th></tr></thead><tbody id="extraIncomeTable"></tbody></table></div></article>';
+  const loan=personal.querySelector("#loanForm")?.closest(".panel");
+  if(loan)personal.insertBefore(wrap,loan);else personal.append(wrap);
+ }
+ if(dash&&!$("payrollDashboard")){
+  const p=document.createElement("article");p.id="payrollDashboard";p.className="panel";
+  p.innerHTML='<div class="panel-head"><h2>خلاصه حقوق و دریافتی‌ها به تفکیک ماه</h2><span class="muted">مبالغ به تومان</span></div>'+
+  '<div id="payrollMonthKpis" class="grid four"></div>'+
+  '<div class="table-wrap"><table><thead><tr><th>ماه</th><th>جمع حقوق و مزایا</th><th>کسورات</th><th>خالص فیش</th><th>پاداش</th><th>آکورد</th><th>رکورد</th><th>ایساکو خرید</th><th>جمع مستقل</th></tr></thead><tbody id="payrollMonthlyTable"></tbody></table></div>';
+  const grids=dash.querySelectorAll(".grid.two");(grids[grids.length-1]||dash).after(p);
+ }
+ if(dash&&!$("cpiGroupsDashboard")){
+  const p=document.createElement("article");p.id="cpiGroupsDashboard";p.className="panel";
+  const h=document.createElement("h2");h.textContent="تورم ۱۲ گروه به تفکیک ماه در داشبورد";p.append(h);
+  const note=document.createElement("p");note.className="note";note.textContent="۲۴ ماه اخیرِ موجود؛ ارقام شاخص قیمت هر گروه هستند.";p.append(note);
+  const wrap=document.createElement("div");wrap.className="table-wrap";
+  const table=document.createElement("table"),thead=document.createElement("thead"),tr=document.createElement("tr");
+  ["ماه","خوراکی","دخانیات","پوشاک","مسکن و انرژی","اثاث و لوازم","بهداشت","حمل‌ونقل","ارتباطات","تفریح و فرهنگ","آموزش","هتل و رستوران","سایر"].forEach(x=>{const th=document.createElement("th");th.textContent=x;tr.append(th);});
+  thead.append(tr);table.append(thead);const body=document.createElement("tbody");body.id="cpiGroupsDashboardTable";table.append(body);wrap.append(table);p.append(wrap);
+  $("payrollDashboard")?.after(p);
+ }
+if(dash&&!$("extraIncomeDashboard")){
+  const p=document.createElement("article");p.id="extraIncomeDashboard";p.className="panel";
+  p.innerHTML='<h2>جمع ماهانه پرداخت‌های مستقل</h2><div class="table-wrap"><table><thead><tr><th>ماه</th><th>پاداش</th><th>آکورد</th><th>رکورد</th><th>ایساکو خرید</th><th>جمع کل</th></tr></thead><tbody id="extraIncomeMonthlyTable"></tbody></table></div>';
+  $("payrollDashboard").after(p);
+ }
+ if(markets&&!$("cpiGroupsHistory")){
+  const p=document.createElement("article");p.id="cpiGroupsHistory";p.className="panel";
+  p.innerHTML='<div class="panel-head"><h2>تاریخچه ماهانه شاخص قیمت ۱۲ گروه</h2><button class="secondary" id="cpiGroupsRefresh" type="button">دریافت داده گروه‌ها</button></div>'+
+  '<p id="cpiGroupsStatus" class="note">منبع: فایل ماهانه شاخص‌های گروهی منتسب به مرکز آمار ایران؛ داده‌ها پس از دریافت و اعتبارسنجی نمایش داده می‌شوند.</p>'+
+  '<div class="table-wrap"><table><thead><tr><th>ماه</th><th>خوراکی و آشامیدنی</th><th>دخانیات</th><th>پوشاک و کفش</th><th>مسکن و انرژی</th><th>اثاث و لوازم</th><th>بهداشت و درمان</th><th>حمل‌ونقل</th><th>ارتباطات</th><th>تفریح و فرهنگ</th><th>آموزش</th><th>هتل و رستوران</th><th>سایر کالا و خدمات</th></tr></thead><tbody id="cpiGroupsHistoryTable"></tbody></table></div>'+
+  '<p class="note">مقادیر جدول، شاخص قیمت هر گروه هستند؛ نرخ تغییر ماهانه، نقطه‌ای و سالانه از تغییرات همین شاخص‌ها محاسبه می‌شود و با شاخص کل مخلوط نمی‌شود.</p>'+
+  '<div class="table-wrap"><table><thead><tr><th>گروه</th><th>ماه آخر</th><th>شاخص</th><th>تورم ماهانه</th><th>تورم نقطه‌ای</th><th>تورم سالانه میانگین ۱۲ماهه</th></tr></thead><tbody id="cpiGroupsLatestTable"></tbody></table></div>';
+  markets.append(p);
+ }
+ ["payDate","extraIncomeDate"].forEach(id=>{if($(id)&&!$(id).value)$(id).value=new Date().toISOString().slice(0,10);});
+}
+function renderPayroll(){
+ if(!$("payrollTools"))return;
+ const pay=data.payrollItems||[],extra=data.extraIncome||[];
+ if($("payrollTable"))$("payrollTable").innerHTML=pay.length?pay.map((x,i)=>'<tr><td>'+payMonthLabel(payMonth(x.date))+'</td><td>'+(x.kind==="deduction"?"کسورات":"حقوق و مزایا")+'</td><td>'+esc(x.category)+'</td><td>'+esc(x.note||"—")+'</td><td>'+fmt(x.amount)+'</td><td><button class="danger" data-pay-del="'+i+'">حذف</button></td></tr>').join(""):'<tr><td colspan="6" class="muted">ردیف فیشی ثبت نشده است.</td></tr>';
+ if($("extraIncomeTable"))$("extraIncomeTable").innerHTML=extra.length?extra.map((x,i)=>'<tr><td>'+payMonthLabel(payMonth(x.date))+'</td><td>'+esc(x.type)+'</td><td>'+esc(x.note||"—")+'</td><td>'+fmt(x.amount)+'</td><td><button class="danger" data-extra-income-del="'+i+'">حذف</button></td></tr>').join(""):'<tr><td colspan="5" class="muted">موردی ثبت نشده است.</td></tr>';
+ const months=[...new Set([...pay.map(x=>payMonth(x.date)),...extra.map(x=>payMonth(x.date))].filter(Boolean))].sort().reverse();
+ const rows=months.map(m=>{const t=payrollTotals(m),by=type=>t.extra.filter(x=>x.type===type).reduce((s,x)=>s+Number(x.amount||0),0);return {m,t,bonus:by("پاداش"),accord:by("آکورد"),record:by("رکورد"),isaco:by("ایساکو خرید")};});
+ if($("payrollMonthlyTable"))$("payrollMonthlyTable").innerHTML=rows.length?rows.map(x=>'<tr><td>'+payMonthLabel(x.m)+'</td><td>'+fmt(x.t.gross)+'</td><td>'+fmt(x.t.deductions)+'</td><td><b>'+fmt(x.t.net)+'</b></td><td>'+fmt(x.bonus)+'</td><td>'+fmt(x.accord)+'</td><td>'+fmt(x.record)+'</td><td>'+fmt(x.isaco)+'</td><td>'+fmt(x.t.extraTotal)+'</td></tr>').join(""):'<tr><td colspan="9" class="muted">اطلاعات حقوقی ثبت نشده است.</td></tr>';
+ if($("extraIncomeMonthlyTable"))$("extraIncomeMonthlyTable").innerHTML=rows.length?rows.map(x=>'<tr><td>'+payMonthLabel(x.m)+'</td><td>'+fmt(x.bonus)+'</td><td>'+fmt(x.accord)+'</td><td>'+fmt(x.record)+'</td><td>'+fmt(x.isaco)+'</td><td><b>'+fmt(x.t.extraTotal)+'</b></td></tr>').join(""):'<tr><td colspan="6" class="muted">پرداخت مستقلی ثبت نشده است.</td></tr>';
+ const cur=payMonth(new Date().toISOString().slice(0,10)),t=payrollTotals(cur);
+ if($("payrollMonthKpis"))$("payrollMonthKpis").innerHTML=[["حقوق و مزایای ماه جاری",t.gross],["کسورات ماه جاری",t.deductions],["خالص فیش ماه جاری",t.net],["پرداخت مستقل ماه جاری",t.extraTotal]].map(x=>'<article class="metric"><span>'+x[0]+'</span><strong>'+fmt(x[1])+'</strong><small>تومان · '+payMonthLabel(cur)+'</small></article>').join("");
+}
+const CPI_GROUP_NAMES=["خوراکی و آشامیدنی","دخانیات","پوشاک و کفش","مسکن و انرژی","اثاث و لوازم خانگی","بهداشت و درمان","حمل‌ونقل","ارتباطات","تفریح و فرهنگ","آموزش","هتل و رستوران","سایر کالا و خدمات"];
+const CPI_GROUP_KEYS=[
+ ["food","beverage","خوراک","آشام"],["tobacco","دخانیات"],["clothing","apparel","پوشاک"],["housing","water","electricity","gas","مسکن"],["furnishing","furniture","appliance","اثاث","لوازم"],["health","medical","بهداشت","درمان"],["transport","حمل"],["communication","ارتباط"],["recreation","culture","تفریح","فرهنگ"],["education","آموزش"],["restaurant","hotel","رستوران","هتل"],["miscellaneous","other goods","سایر"]
+];
+function parseCSVRows(textValue){
+ const lines=[];let row=[],cell="",quoted=false;
+ for(let i=0;i<textValue.length;i++){const c=textValue[i],n=textValue[i+1];if(c==='"'&&quoted&&n==='"'){cell+='"';i++;}else if(c==='"'){quoted=!quoted;}else if(c===","&&!quoted){row.push(cell);cell="";}else if((c==="\n"||c==="\r")&&!quoted){if(c==="\r"&&n==="\n")i++;row.push(cell);if(row.some(v=>v.trim()))lines.push(row);row=[];cell="";}else cell+=c;}
+ row.push(cell);if(row.some(v=>v.trim()))lines.push(row);
+ if(lines.length<2)return [];
+ const headers=lines[0].map(x=>x.trim().toLowerCase().replace(/^\uFEFF/,""));
+ return lines.slice(1).map(a=>Object.fromEntries(headers.map((h,i)=>[h,(a[i]||"").trim()])));
+}
+function normGroupHeader(h){return String(h||"").toLowerCase().replace(/[\s_\-\/]+/g,"");}
+function groupColumn(headers,keys){
+ return headers.find(h=>keys.some(k=>normGroupHeader(h).includes(normGroupHeader(k))));
+}
+function latinDigits(v){return String(v??"").replace(/[۰-۹]/g,c=>"۰۱۲۳۴۵۶۷۸۹".indexOf(c)).replace(/[٠-٩]/g,c=>"٠١٢٣٤٥٦٧٨٩".indexOf(c));}
+function parseNumeric(v){
+ if(v==null||v==="")return null;
+ const n=Number(latinDigits(v).replace(/,/g,"").replace(/٬/g,"").replace(/٫/g,"."));
+ return Number.isFinite(n)?n:null;
+}
+async function refreshCpiGroups(){
+ const b=$("cpiGroupsRefresh");if(b){b.disabled=true;b.textContent="در حال دریافت…";}
+ try{
+  const url="./cpi-groups.csv";
+  const response=await fetch(url,{cache:"no-store"});
+  if(!response.ok)throw Error("HTTP "+response.status);
+  const csv=await response.text(),parsed=parseCSVRows(csv);
+  if(!parsed.length)throw Error("فایل CSV قابل خواندن نیست");
+  const headers=Object.keys(parsed[0]);
+  const dateCol=headers.find(h=>/^(period|date|ماه|دوره|تاریخ)$/.test(h))||headers.find(h=>/period|date|ماه|دوره/.test(h));
+  const yearCol=headers.find(h=>/^(year|سال)$/.test(h))||headers.find(h=>/year|سال/.test(h));
+  const monthCol=headers.find(h=>/^(month|ماه)$/.test(h))||headers.find(h=>/month|ماه/.test(h));
+  if(!dateCol&&!(yearCol&&monthCol))throw Error("ستون ماه/سال در فایل پیدا نشد");
+  const groupCols=CPI_GROUP_KEYS.map(keys=>groupColumn(headers,keys));
+  if(groupCols.every(x=>!x))throw Error("ستون‌های گروهی در ساختار فایل شناسایی نشد");
+  const series=parsed.map(row=>{
+   const rawPeriod=dateCol?latinDigits(row[dateCol]).trim().replace(/[\\/.]/g,"-"):"";
+   const pm=rawPeriod.match(/(\d{4})[-年](\d{1,2})/);
+   const yy=yearCol?latinDigits(row[yearCol]).match(/\d{4}/):null;
+   const mm=monthCol?latinDigits(row[monthCol]).match(/\d{1,2}/):null;
+   const period=pm?pm[1]+"-"+pm[2].padStart(2,"0"):(yy&&mm?yy[0]+"-"+mm[0].padStart(2,"0"):"");
+   const values={};groupCols.forEach((col,i)=>{if(col)values[i]=parseNumeric(row[col]);});
+   return {period,values};
+  }).filter(x=>/^\d{4}-\d{1,2}$/.test(x.period)).sort((a,b)=>a.period.localeCompare(b.period));
+  if(!series.length)throw Error("داده ماهانه معتبر پیدا نشد");
+  data.cpiGroupSeries=series;
+  data.cpiGroupMeta={source:"Iran Economic Data؛ فایل گروهی منتسب به مرکز آمار ایران",fetchedAt:new Date().toISOString(),url};
+  await persistVault();renderCpiGroups();
+ }catch(e){
+  if($("cpiGroupsStatus"))$("cpiGroupsStatus").textContent="دریافت گروه‌های تورم انجام نشد: "+(e?.message||"خطای دسترسی یا ساختار فایل")+". داده قبلی حفظ شد؛ جدول خالی با عدد ساختگی پر نمی‌شود.";
+ }finally{if(b){b.disabled=false;b.textContent="دریافت داده گروه‌ها";}}
+}
+function renderCpiGroups(){
+  const rows=(data.cpiGroupSeries||[]).slice().sort((a,b)=>a.period.localeCompare(b.period));
+  if(!rows.length){if($("groupsTable"))$("groupsTable").innerHTML='<tr><td colspan="5" class="muted">داده گروهی هنوز ثبت نشده است؛ دریافت داده را اجرا کنید.</td></tr>';return;}
+  const latest=rows[rows.length-1],recent=rows.slice(-24).reverse();
+  const nowJ=new Intl.DateTimeFormat("en-CA-u-ca-persian",{year:"numeric",month:"2-digit",timeZone:"Asia/Tehran"}).format(new Date()),np=nowJ.split("-"),lp=String(latest.period).split("-"),age=(Number(np[0])-Number(lp[0]))*12+(Number(np[1])-Number(lp[1])),stale=Number.isFinite(age)&&age>2;
+  if($("cpiGroupsStatus"))$("cpiGroupsStatus").textContent="منبع: "+(data.cpiGroupMeta?.source||"فایل داده گروهی")+" · آخرین ماه داده: "+latest.period+" · دریافت: "+new Date(data.cpiGroupMeta?.fetchedAt||0).toLocaleString("fa-IR")+" · "+(stale?"داده قدیمی است و نرخ جاری تلقی نشود.":"داده در محدوده تازگی قابل قبول است.");
+  if($("cpiGroupsHistoryTable"))$("cpiGroupsHistoryTable").innerHTML=recent.map(r=>'<tr><td>'+esc(r.period)+'</td>'+CPI_GROUP_NAMES.map((n,i)=>'<td>'+(r.values?.[i]==null?"—":fmt(r.values[i]))+'</td>').join("")+'</tr>').join("");
+  const avg=arr=>arr.length?arr.reduce((s,x)=>s+x,0)/arr.length:null;
+  if($("groupsTable"))$("groupsTable").innerHTML=CPI_GROUP_NAMES.map((n,i)=>{const vals=rows.filter(r=>r.values?.[i]!=null),last=vals[vals.length-1];if(!last)return '<tr><td>'+n+'</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>';const prev=vals[vals.length-2],year=vals.find(x=>x.period===periodOffset(last.period,-12));const monthly=prev&&prev.values[i]!==0?(last.values[i]/prev.values[i]-1)*100:null;const point=year&&year.values[i]!==0?(last.values[i]/year.values[i]-1)*100:null;const idx=vals.slice(-12).map(x=>x.values[i]),prev12=vals.slice(-24,-12).map(x=>x.values[i]),annual=idx.length===12&&prev12.length===12&&avg(prev12)!==0?(avg(idx)/avg(prev12)-1)*100:null;return '<tr><td>'+n+'</td><td>'+esc(last.period)+'</td><td>'+(monthly==null?"—":fmt(monthly)+"٪")+'</td><td>'+(point==null?"—":fmt(point)+"٪")+'</td><td>'+(annual==null?"—":fmt(annual)+"٪")+'</td></tr>';}).join("");
+  const dashBody=$("cpiGroupsDashboardTable");if(dashBody){dashBody.textContent="";recent.forEach(r=>{const tr=document.createElement("tr");[r.period,...CPI_GROUP_NAMES.map((n,i)=>r.values?.[i]==null?"—":fmt(r.values[i]))].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.append(td);});dashBody.append(tr);});}
+ }
+function periodOffset(period,delta){
+ const a=String(period).split("-").map(Number);if(a.length!==2)return "";
+ let y=a[0],m=a[1]+delta;while(m>12){m-=12;y++;}while(m<1){m+=12;y--;}return String(y)+"-"+String(m).padStart(2,"0");
+}
+const priorPayrollInit=init;
+init=function(){
+ priorPayrollInit();
+ buildPayrollUI();
+ $("payKind")?.addEventListener("change",()=>{const sel=$("payCategory");if(!sel)return;const kind=$("payKind").value;sel.innerHTML=payrollGroups.filter(x=>kind==="deduction"?["بیمه سهم کارمند","مالیات حقوق","سایر کسورات"].includes(x):!["بیمه سهم کارمند","مالیات حقوق","سایر کسورات"].includes(x)).map(x=>'<option>'+x+'</option>').join("");});
+ $("payrollForm")?.addEventListener("submit",e=>{e.preventDefault();data.payrollItems||=[];data.payrollItems.push({kind:$("payKind").value,category:$("payCategory").value,amount:Number($("payAmount").value)||0,date:$("payDate").value,note:$("payNote").value.trim()});e.target.reset();$("payDate").value=new Date().toISOString().slice(0,10);save();});
+ $("extraIncomeForm")?.addEventListener("submit",e=>{e.preventDefault();data.extraIncome||=[];data.extraIncome.push({type:$("extraIncomeType").value,amount:Number($("extraIncomeAmount").value)||0,date:$("extraIncomeDate").value,note:$("extraIncomeNote").value.trim()});e.target.reset();$("extraIncomeDate").value=new Date().toISOString().slice(0,10);save();});
+ $("cpiGroupsRefresh")?.addEventListener("click",refreshCpiGroups);
+ document.addEventListener("click",e=>{if(e.target.dataset.payDel!==undefined){data.payrollItems.splice(Number(e.target.dataset.payDel),1);save();}if(e.target.dataset.extraIncomeDel!==undefined){data.extraIncome.splice(Number(e.target.dataset.extraIncomeDel),1);save();}});
+ renderPayroll();renderCpiGroups();
+ if(!data.cpiGroupSeries?.length||Date.now()-Date.parse(data.cpiGroupMeta?.fetchedAt||0)>604800000)refreshCpiGroups();
+};
+const priorPayrollRender=render;
+render=function(){priorPayrollRender();try{renderPayroll();renderCpiGroups();}catch(e){console.error(e);}};
