@@ -32,7 +32,7 @@ async function openVault(blob,password){
  return {data:JSON.parse(dec.decode(plain)),key,salt};
 }
 async function persistVault(){
- if(!unlocked||!vaultKey)return;
+ if(!vaultKey)return;
  const blob=await sealData(data,vaultKey);
  localStorage.setItem(VAULT,JSON.stringify(blob));
 }
