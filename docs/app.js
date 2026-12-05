@@ -581,7 +581,7 @@ async function refreshCpiGroups(){
   const csv=await response.text(),parsed=parseCSVRows(csv);
   if(!parsed.length)throw Error("فایل CSV قابل خواندن نیست");
   const headers=Object.keys(parsed[0]);
-  const dateCol=headers.find(h=>/^(period|date|ماه|دوره|تاریخ)$/.test(h))||headers.find(h=>/period|date|ماه|دوره/.test(h));
+  const dateCol=headers.find(h=>/^(period|date|ماه|دوره|تاریخ|year_month_iranian_calendar)$/.test(h))||headers.find(h=>/period|date|ماه|دوره|year_month_iranian_calendar/.test(h));
   const yearCol=headers.find(h=>/^(year|سال)$/.test(h))||headers.find(h=>/year|سال/.test(h));
   const monthCol=headers.find(h=>/^(month|ماه)$/.test(h))||headers.find(h=>/month|ماه/.test(h));
   if(!dateCol&&!(yearCol&&monthCol))throw Error("ستون ماه/سال در فایل پیدا نشد");
@@ -592,7 +592,7 @@ async function refreshCpiGroups(){
    const pm=rawPeriod.match(/(\d{4})[-年](\d{1,2})/);
    const yy=yearCol?latinDigits(row[yearCol]).match(/\d{4}/):null;
    const mm=monthCol?latinDigits(row[monthCol]).match(/\d{1,2}/):null;
-   const period=pm?pm[1]+"-"+pm[2].padStart(2,"0"):(yy&&mm?yy[0]+"-"+mm[0].padStart(2,"0"):"");
+   const period=pm&&Number(pm[2])>=1&&Number(pm[2])<=12?pm[1]+"-"+pm[2].padStart(2,"0"):(yy&&mm?yy[0]+"-"+mm[0].padStart(2,"0"):"");
    const values={};groupCols.forEach((col,i)=>{if(col)values[i]=parseNumeric(row[col]);});
    return {period,values};
   }).filter(x=>/^\d{4}-\d{1,2}$/.test(x.period)).sort((a,b)=>a.period.localeCompare(b.period));
