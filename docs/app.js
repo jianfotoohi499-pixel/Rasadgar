@@ -182,15 +182,34 @@ async function refreshRates(manual=false){
   if(manual)alert("دریافت نرخ‌ها ناموفق بود. اتصال اینترنت را بررسی کنید؛ داده قبلی حفظ شد.");
  }finally{if(btn){btn.disabled=false;btn.textContent="دریافت خودکار نرخ‌ها";}}
 }
+function lastInstallmentDate(x){
+ if(!x.date)return "";
+ const d=new Date(x.date+"T12:00:00");
+ if(Number.isNaN(d.getTime()))return x.date;
+ const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+Math.max(0,Number(x.count||1)-1));
+ const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(day,last));
+ return d.toISOString().slice(0,10);
+}
+function formatPersianDate(value){
+ if(!value)return "ثبت نشده";
+ const d=new Date(value+"T12:00:00");
+ return Number.isNaN(d.getTime())?esc(value):new Intl.DateTimeFormat("fa-IR-u-ca-persian",{dateStyle:"medium"}).format(d);
+}
 function render(){
  const assets=total("asset"),debts=total("debt");
  $("incomeKpi").textContent=fmt(data.income);$("expenseKpi").textContent=fmt(data.expense);
  $("assetsTotal").textContent=money(assets);$("debtsTotal").textContent=money(debts);
  $("netKpi").textContent=fmt(assets-debts);$("cashKpi").textContent=fmt(data.income-data.expense);
  $("installmentsTotal").textContent=money(data.loans.reduce((s,x)=>s+Number(x.payment||0),0));
+ $("dashboardLoanCount").textContent=fmt(data.loans.filter(x=>Number(x.count)>0).length);
+ $("dashboardDebtBalance").textContent=money(data.loans.reduce((s,x)=>s+Number(x.payment||0)*Number(x.count||0),0));
+ $("dashboardLoansTable").innerHTML=data.loans.length?data.loans.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+money(x.payment)+'</td><td>'+fmt(x.count)+'</td><td>'+money(Number(x.payment||0)*Number(x.count||0))+'</td><td>'+formatPersianDate(lastInstallmentDate(x))+'</td></tr>').join(""):'<tr><td colspan="5" class="muted">هنوز قسطی ثبت نشده است.</td></tr>';
+ const assetRows=data.entries.filter(x=>x.type==="asset");
+ $("dashboardAssetsTable").innerHTML=assetRows.length?assetRows.map(x=>'<tr><td>'+esc(x.category)+'</td><td>'+esc(x.name)+'</td><td>'+money(x.amount)+'</td></tr>').join(""):'<tr><td colspan="3" class="muted">هنوز دارایی ثبت نشده است.</td></tr>';
+ $("dashboardAssetsSum").textContent=money(assets);
  const max=Math.max(assets,debts,1);$("assetsBar").style.width=(assets/max*100)+"%";$("debtsBar").style.width=(debts/max*100)+"%";
  $("entriesTable").innerHTML=data.entries.length?data.entries.map((x,i)=>'<tr><td>'+(x.type==="asset"?"دارایی":"بدهی")+'</td><td>'+esc(x.category)+'</td><td>'+esc(x.name)+'</td><td>'+fmt(x.amount)+'</td><td><button class="danger" data-del-entry="'+i+'">حذف</button></td></tr>').join(""):'<tr><td colspan="5" class="muted">هنوز موردی ثبت نشده است.</td></tr>';
- $("loansTable").innerHTML=data.loans.length?data.loans.map((x,i)=>'<tr><td>'+esc(x.name)+'</td><td>'+fmt(x.payment)+'</td><td>'+fmt(x.count)+'</td><td>'+fmt(x.payment*x.count)+'</td><td>'+(x.date||"—")+'</td><td><button class="danger" data-del-loan="'+i+'">حذف</button></td></tr>').join(""):'<tr><td colspan="6" class="muted">قسطی ثبت نشده است.</td></tr>';
+ $("loansTable").innerHTML=data.loans.length?data.loans.map((x,i)=>'<tr><td>'+esc(x.name)+'</td><td>'+fmt(x.payment)+'</td><td>'+fmt(x.count)+'</td><td>'+fmt(x.payment*x.count)+'</td><td>'+formatPersianDate(x.date)+'</td><td>'+formatPersianDate(lastInstallmentDate(x))+'</td><td><button class="danger" data-del-loan="'+i+'">حذف</button></td></tr>').join(""):'<tr><td colspan="7" class="muted">قسطی ثبت نشده است.</td></tr>';
  const r=data.rates;
  $("usdRate").textContent=r.usd?fmt(r.usd):"ثبت نشده";$("chfRate").textContent=r.chf?fmt(r.chf):"ثبت نشده";
  $("goldRate").textContent=r.gold?fmt(r.gold):"ثبت نشده";$("oilRate").textContent=r.oil?fmt(r.oil)+" دلار":"ثبت نشده";
