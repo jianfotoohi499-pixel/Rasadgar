@@ -7,3 +7,5 @@
 [hidden]{display:none!important}
 
 .summary-strip{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;background:#f2f6fc;border-radius:11px;margin:14px 0;color:#526078}.summary-strip strong{color:#174e8e}#dashboard .table-wrap table{min-width:520px}
+
+.weather-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}.weather-day{background:#f5f8fc;border-radius:12px;padding:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.weather-day>b{grid-column:1/-1;color:#174e8e}.weather-item{display:flex;flex-direction:column;gap:4px;font-size:12px}.weather-item strong{font-size:15px;color:#17233b}#cpiKpis .metric{padding:12px;box-shadow:none}#cpiKpis .metric strong{font-size:20px}@media(max-width:760px){.weather-grid{grid-template-columns:1fr}}
