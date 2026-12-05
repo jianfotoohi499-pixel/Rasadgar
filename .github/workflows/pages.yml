@@ -17,6 +17,22 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Download public CPI group dataset
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --retry-delay 2 "https://drive.google.com/uc?export=download&id=1CmxU6X-5zbxx2Nyc-eDFE8ymQUwxIN4p" -o docs/cpi-groups.csv
+          python - <<'PY'
+          import csv, pathlib
+          p=pathlib.Path("docs/cpi-groups.csv")
+          raw=p.read_bytes()
+          if len(raw)<200 or b"<html" in raw[:500].lower():
+              raise SystemExit("CPI download is not a usable CSV file")
+          text=raw.decode("utf-8-sig",errors="replace")
+          rows=list(csv.reader(text.splitlines()))
+          if len(rows)<2 or len(rows[0])<10:
+              raise SystemExit("CPI CSV structure is incomplete")
+          print("CPI CSV downloaded:",len(rows)-1,"rows;",len(rows[0]),"columns")
+          PY
       - name: Publish docs to gh-pages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
