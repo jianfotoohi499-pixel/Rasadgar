@@ -41,10 +41,20 @@ function resetLockTimer(){
  clearTimeout(lockTimer);
  if(unlocked)lockTimer=setTimeout(()=>lockApp(),5*60*1000);
 }
+function syncInputs(){
+ $("incomeInput").value=data.income;$("expenseInput").value=data.expense;
+ $("usdInput").value=data.rates.usd||"";$("chfInput").value=data.rates.chf||"";
+ $("goldInput").value=data.rates.gold||"";$("oilInput").value=data.rates.oil||"";
+ $("rateDate").value=data.rates.date||"";
+ $("cpiMonthly").value=data.inflation.monthly||"";$("cpiPoint").value=data.inflation.point||"";
+ $("cpiAnnual").value=data.inflation.annual||"";$("cpiQuarter").value=data.inflation.quarter||"";
+ $("cpiYtd").value=data.inflation.ytd||"";
+}
 function lockApp(){
  if(!unlocked)return;
  unlocked=false;vaultKey=null;clearTimeout(lockTimer);
  data={...defaults}; try{render();}catch{}
+ document.querySelectorAll("#appShell input").forEach(el=>{if(el.type!=="file")el.value="";});
  $("appShell").hidden=true;$("lockScreen").hidden=false;
  $("lockMessage").textContent="برای دسترسی دوباره، رمز خود را وارد کنید.";
  $("vaultPassword").value="";$("vaultPassword").focus();
@@ -67,7 +77,7 @@ async function unlockApp(){
    vaultKey=await deriveKey(password,salt);normalizeData(initial);
    await persistVault();localStorage.removeItem(STORE);
   }
-  unlocked=true;$("lockScreen").hidden=true;$("appShell").hidden=false;
+  unlocked=true;syncInputs();$("lockScreen").hidden=true;$("appShell").hidden=false;
   $("lockMessage").textContent="";$("vaultPassword").value="";$("vaultConfirm").value="";$("vaultConfirm").hidden=true;$("vaultConfirmLabel").hidden=true;
   if(!appInitialized){init();appInitialized=true;}else{render();}
   resetLockTimer();
