@@ -314,7 +314,15 @@ function init(){
  $("usdInput").value=data.rates.usd||"";$("chfInput").value=data.rates.chf||"";$("goldInput").value=data.rates.gold||"";$("oilInput").value=data.rates.oil||"";$("rateDate").value=data.rates.date||"";
  $("cpiMonthly").value=data.inflation.monthly||"";$("cpiPoint").value=data.inflation.point||"";$("cpiAnnual").value=data.inflation.annual||"";$("cpiQuarter").value=data.inflation.quarter||"";$("cpiYtd").value=data.inflation.ytd||"";
  $("today").textContent=new Intl.DateTimeFormat("fa-IR-u-ca-persian",{dateStyle:"full"}).format(new Date());
- if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").then(()=>$("offlineStatus").textContent="فعال").catch(()=>$("offlineStatus").textContent="غیرفعال");else $("offlineStatus").textContent="پشتیبانی نمی‌شود";
+ if("serviceWorker" in navigator){
+  navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).then(reg=>{
+   $("offlineStatus").textContent="فعال";
+   reg.update().catch(()=>{});
+   navigator.serviceWorker.addEventListener("controllerchange",()=>{
+    if(!sessionStorage.getItem("rasadgar-sw-reloaded")){sessionStorage.setItem("rasadgar-sw-reloaded","1");location.reload();}
+   });
+  }).catch(()=>$("offlineStatus").textContent="غیرفعال");
+ }else $("offlineStatus").textContent="پشتیبانی نمی‌شود";
  let installPrompt;$("installBtn").hidden=true;window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=e;$("installBtn").hidden=false;});$("installBtn").addEventListener("click",async()=>{if(installPrompt){installPrompt.prompt();installPrompt=null;$("installBtn").hidden=true;}});
  render();
  if(!data.rates.meta?.checkedAt || Date.now()-Date.parse(data.rates.meta.checkedAt)>30*60*1000)refreshRates(false);
