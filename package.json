@@ -1,6 +1,6 @@
 {
-  "name": "rasadgar-zhian",
-  "version": "1.2.0",
+  "name": "rasadgar-qudrat-kharid",
+  "version": "1.0.0",
   "private": true,
   "main": "node_modules/expo/AppEntry.js",
   "scripts": {
@@ -21,7 +21,8 @@
     "babel-preset-expo": "~54.0.10",
     "expo-modules-core": "~3.0.29",
     "expo-location": "~19.0.8",
-    "react-native-maps": "1.20.1"
+    "react-native-maps": "1.20.1",
+    "react-native-webview": "13.15.0"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2"
