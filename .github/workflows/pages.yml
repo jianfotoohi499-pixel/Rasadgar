@@ -21,9 +21,10 @@ jobs:
         run: |
           set -euo pipefail
           curl -fL --retry 2 --max-time 90 "https://metror.ir/index.php?option=com_attachments&task=download&id=26" -o "$RUNNER_TEMP/cpi-1405-file"
+          python -m pip install --quiet openpyxl
           python - <<'PY'
-          import pathlib, zipfile
-          p=pathlib.Path("$RUNNER_TEMP/cpi-1405-file")
+          import pathlib, zipfile, os
+          p=pathlib.Path(os.environ["RUNNER_TEMP"]) / "cpi-1405-file"
           raw=p.read_bytes()
           print("1405 source bytes:",len(raw),"signature:",raw[:16])
           if zipfile.is_zipfile(p):
