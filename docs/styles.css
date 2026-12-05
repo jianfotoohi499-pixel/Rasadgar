@@ -5,3 +5,5 @@
 .lock-card{width:min(100%,430px);background:#fff;border-radius:20px;padding:26px;box-shadow:0 20px 60px #0003;display:grid;gap:14px}
 .lock-card h1{margin:0;font-size:23px}.lock-card p,.lock-card small{line-height:2;color:#64748b}.lock-card .lock-symbol{font-size:30px}.lock-card label{font-weight:700}.lock-card button{width:100%}
 [hidden]{display:none!important}
+
+.summary-strip{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;background:#f2f6fc;border-radius:11px;margin:14px 0;color:#526078}.summary-strip strong{color:#174e8e}#dashboard .table-wrap table{min-width:520px}
