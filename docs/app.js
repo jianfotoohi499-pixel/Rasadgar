@@ -68,7 +68,7 @@ async function unlockApp(){
    await persistVault();localStorage.removeItem(STORE);
   }
   unlocked=true;$("lockScreen").hidden=true;$("appShell").hidden=false;
-  $("lockMessage").textContent="";$("vaultPassword").value="";$("vaultConfirm").value="";
+  $("lockMessage").textContent="";$("vaultPassword").value="";$("vaultConfirm").value="";$("vaultConfirm").hidden=true;$("vaultConfirmLabel").hidden=true;
   if(!appInitialized){init();appInitialized=true;}else{render();}
   resetLockTimer();
  }catch(e){$("lockMessage").textContent="رمز نادرست است یا فایل اطلاعات قابل بازگشایی نیست.";}
@@ -241,6 +241,6 @@ function init(){
 $("unlockBtn").addEventListener("click",unlockApp);
 $("vaultPassword").addEventListener("keydown",e=>{if(e.key==="Enter")unlockApp();});
 $("lockBtn")?.addEventListener("click",lockApp);
-$("vaultConfirm").hidden=!!localStorage.getItem(VAULT);
+$("vaultConfirm").hidden=!!localStorage.getItem(VAULT);$("vaultConfirmLabel").hidden=!!localStorage.getItem(VAULT);
 document.addEventListener("pointerdown",()=>{if(unlocked)resetLockTimer();},{passive:true});
 document.addEventListener("keydown",()=>{if(unlocked)resetLockTimer();});
