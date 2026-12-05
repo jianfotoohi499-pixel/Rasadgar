@@ -1,37 +1,25 @@
 {
   "expo": {
-    "name": "دیدبان ژیان",
-    "slug": "didban-zhian",
-    "version": "1.4.5",
+    "name": "رصدگر قدرت خرید",
+    "slug": "rasadgar-qudrat-kharid",
+    "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "android": {
-      "package": "ir.zhian.didban",
-      "versionCode": 10,
+      "package": "ir.zhian.rasadgarpower",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/rasadgar-icon.png",
-        "backgroundColor": "#06132e"
+        "backgroundColor": "#071a33"
       },
       "permissions": [
-        "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION"
+        "INTERNET"
       ]
     },
     "extra": {
-      "description": "دستیار هوشمند مالی، اقتصادی و موقعیت مکانی"
+      "description": "مدیریت مالی خانوار، پایش تورم و قدرت خرید"
     },
-    "icon": "./assets/rasadgar-icon.png",
-    "autolinking": {
-      "nativeModulesDir": "./modules"
-    },
-    "plugins": [
-      [
-        "expo-location",
-        {
-          "locationWhenInUsePermission": "برای نمایش موقعیت فعلی و مختصات GPS، اجازه مکان‌یابی هنگام استفاده از برنامه لازم است."
-        }
-      ]
-    ]
+    "icon": "./assets/rasadgar-icon.png"
   }
 }
